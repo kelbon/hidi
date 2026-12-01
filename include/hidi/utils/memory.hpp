@@ -15,8 +15,16 @@ namespace hidi {
 
 using byte_t = unsigned char;
 
+namespace noexport {
+
 template <typename T>
-concept byte_like = std::same_as<T, std::byte> || std::same_as<T, char> || std::same_as<T, unsigned char>;
+concept byte_like_impl =
+    std::same_as<T, std::byte> || std::same_as<T, char> || std::same_as<T, unsigned char>;
+
+}
+
+template <typename T>
+concept byte_like = noexport::byte_like_impl<std::remove_cv_t<T>>;
 
 template <typename T>
 std::span<byte_t, sizeof(T)> as_bytes(T& t) noexcept {

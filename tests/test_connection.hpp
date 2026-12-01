@@ -98,8 +98,7 @@ struct hdrs_and_data {
 };
 
 inline http_body_bytes body_from_sv(std::string_view view) {
-  const byte_t* b = (const byte_t*)view.data();
-  return http_body_bytes(b, b + view.size());
+  return http_body_bytes(std::span(view));
 }
 
 struct test_h2connection {

@@ -27,6 +27,8 @@
 namespace hidi {
 
 constexpr inline auto H2FHL = FRAME_HEADER_LEN;
+// тело отправляется Inplace: заголовок фрейма пишется прямо в префикс
+static_assert(http_body_bytes::prefix_size == H2FHL);
 
 // client-side
 static void generate_http2_connect_headers(const h2stream& node, hpack::encoder& encoder, bytes_t& bytes) {

@@ -541,15 +541,12 @@ dd::task<void> test_h2connection::receive_client_magic(std::source_location) {
 dd::task<void> test_h2connection::send_frame(h2test_frame frame) {
   FAKE_HTTP2_LOG(INFO, "sending frame {}", frame.hdr);
   assert(frame.data.size() == frame.hdr.length);
-  if (frame.data.capacity() == 0)
-    frame.data.reserve(1);  // force use special allocator p9
-  auto* b = frame.data.data() - FRAME_HEADER_LEN;
-  frame.hdr.form(b);
+  // без памяти нет и префикса под заголовок
+  if (!frame.data.data())
+    frame.data.reserve(1);
+  frame.hdr.form(frame.data.prefix().data());
   io_error_code ec;
-  if (frame.data.size() == 0)
-    co_await con->write({b, FRAME_HEADER_LEN}, ec);
-  else
-    co_await con->write({b, frame.data.data() + frame.data.size()}, ec);
+  co_await con->write(frame.data.whole(), ec);
   REQUIRE(!ec);
 }
 
