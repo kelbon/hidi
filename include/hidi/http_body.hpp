@@ -11,8 +11,6 @@
 
 namespace hidi {
 
-using bytes_t = std::vector<uint8_t>;
-
 struct http_body {
   std::string content_type;
   http_body_bytes data;

@@ -70,12 +70,12 @@ static move_only_fn<streaming_body_t(http_response, memory_queue_ptr, request_co
         std::string s = fuz.rstring(fuz.rint(1, 200));
         co_yield s;
       } else if (received.size() != sent.size()) {
-        std::vector s = co_await q->next_chunk();
+        bytes_t s = co_await q->next_chunk();
         received.append(s.begin(), s.end());
       }
     }
     while (received.size() != sent.size()) {
-      std::vector s = co_await q->next_chunk();
+      bytes_t s = co_await q->next_chunk();
       received.append(s.begin(), s.end());
     }
     // echo server

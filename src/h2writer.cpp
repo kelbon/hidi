@@ -261,7 +261,7 @@ static dd::task<void> write_trailers(h2connection& con, stream_id_t streamid, ht
   HTTP2_LOG_TRACE(con.logctx, "sendind trailers for stream {}", streamid);
   HIDI_WAIT_WRITE(con);
   // reserve memory for frame header
-  std::vector<byte_t> bytes(H2FHL);
+  bytes_t bytes(H2FHL);
   auto out = std::back_inserter(bytes);
   for (auto& [name, value] : headers) {
     assert(is_lowercase(name) && "http2 requires headers to be in lowercase");
