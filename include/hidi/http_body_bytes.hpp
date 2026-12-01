@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "hidi/utils/byte_vector.hpp"
 #include "hidi/utils/memory.hpp"
 
 #include <vector>
@@ -59,13 +60,6 @@ struct allocator_p9 {
 };
 
 }  // namespace detail
-
-// тег тип и значение по аналогии с стандартными std::in_place_t /
-// std::nullopt_T
-struct uninitialized_byte_t {
-  explicit uninitialized_byte_t() = default;
-};
-constexpr inline uninitialized_byte_t uninitialized_byte = uninitialized_byte_t{};
 
 struct http_body_bytes : private std::vector<byte_t, detail::allocator_p9<byte_t>> {
   // приватное наследование используется чтобы с одной стороны не повторять
