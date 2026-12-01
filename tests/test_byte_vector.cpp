@@ -345,6 +345,43 @@ TEST("prefix and whole") {
   });
 }
 
+TEST("resize with value") {
+  bv v = make("ab");
+  v.resize(5, 'z');
+  REQUIRE_EQ(str(v), "abzzz");
+  v.resize(7);
+  REQUIRE_EQ(str(v), std::string_view("abzzz\0\0", 7));
+  // уменьшение не трогает данные, значение не используется
+  v.resize(1, 'q');
+  REQUIRE_EQ(str(v), "a");
+  // рост в пределах ёмкости тоже заполняет: старые байты за size() перезаписаны
+  byte_t* p = v.data();
+  v.resize(3, 'y');
+  REQUIRE_EQ(str(v), "ayy");
+  REQUIRE(v.data() == p);
+}
+
+TEST("construct with size") {
+  bv zeros(3);
+  REQUIRE_EQ(str(zeros), std::string_view("\0\0\0", 3));
+  REQUIRE_EQ(zeros.capacity(), 3);
+  bv x(4, 'x');
+  REQUIRE_EQ(str(x), "xxxx");
+  REQUIRE_EQ(x.capacity(), 4);
+}
+
+TEST("braces are bytes") {
+  // как у std::vector: в фигурных скобках байты, а не размер и значение
+  bv v = {'a', 'b'};
+  REQUIRE_EQ(str(v), "ab");
+  REQUIRE_EQ(v.capacity(), 2);
+  bv one{3};
+  REQUIRE_EQ(one.size(), 1);
+  REQUIRE_EQ(one[0], 3);
+  v.assign({'x', 'y', 'z'});
+  REQUIRE_EQ(str(v), "xyz");
+}
+
 TEST("clear keeps memory") {
   bv v = make("abcdef");
   byte_t* p = v.data();

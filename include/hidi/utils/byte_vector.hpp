@@ -9,6 +9,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <span>
@@ -117,14 +118,29 @@ struct byte_vector {
     cap = m.capacity - Prefix;
   }
 
-  template <byte_like T = byte_t>
-  explicit byte_vector(std::span<const T> bytes) {
+  template <byte_like T = const byte_t>
+  explicit byte_vector(std::span<T> bytes) {
     append(bytes);
   }
 
   // size() == n, память не инициализирована
   byte_vector(size_t n, uninitialized_byte_t) {
     resize(n, uninitialized_byte);
+  }
+
+  // size() == n, все байты `value`
+  explicit byte_vector(size_t n, byte_t value = byte_t{}) {
+    resize(n, value);
+  }
+
+  byte_vector(std::initializer_list<byte_t> bytes) {
+    insert(end(), bytes.begin(), bytes.end());
+  }
+
+  template <std::contiguous_iterator It>
+    requires(byte_like<std::iter_value_t<It>>)
+  byte_vector(It first, It last) {
+    insert(end(), first, last);
   }
 
   // nullptr если памяти нет
@@ -180,9 +196,17 @@ struct byte_vector {
     sz = n;
   }
 
+  // post: size() == n
+  void resize(size_t n, byte_t value = byte_t{}) {
+    size_t old = sz;
+    resize(n, uninitialized_byte);
+    if (n > old)
+      std::memset(b + old, value, n - old);
+  }
+
   // pre: `bytes` не указывает в память этого вектора
-  template <byte_like T = byte_t>
-  void append(std::span<const T> bytes) {
+  template <byte_like T = const byte_t>
+  void append(std::span<T> bytes) {
     insert(end(), bytes.begin(), bytes.end());
   }
 
@@ -220,6 +244,10 @@ struct byte_vector {
     clear();
     reserve(last - first);  // чтобы не перебирать памяти больше чем надо
     insert(end(), first, last);
+  }
+
+  void assign(std::initializer_list<byte_t> bytes) {
+    assign(bytes.begin(), bytes.end());
   }
 
   void clear() noexcept {
