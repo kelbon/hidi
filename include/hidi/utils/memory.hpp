@@ -6,12 +6,17 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <concepts>
+#include <cstddef>
 #include <cstring>
 #include <span>
 
 namespace hidi {
 
 using byte_t = unsigned char;
+
+template <typename T>
+concept byte_like = std::same_as<T, std::byte> || std::same_as<T, char> || std::same_as<T, unsigned char>;
 
 template <typename T>
 std::span<byte_t, sizeof(T)> as_bytes(T& t) noexcept {
