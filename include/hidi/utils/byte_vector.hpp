@@ -220,7 +220,7 @@ struct byte_vector {
     size_t old = sz;
     resize(n, uninitialized_byte);
     if (n > old)
-      std::memset(b + old, value, n - old);
+      std::fill(b + old, b + n, value);
   }
 
   // pre: `bytes` не указывает в память этого вектора
