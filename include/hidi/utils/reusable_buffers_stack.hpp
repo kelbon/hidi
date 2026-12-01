@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "hidi/utils/memory.hpp"
+#include "hidi/utils/byte_vector.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -13,7 +13,7 @@ namespace hidi {
 
 struct reusable_buffers_stack {
  private:
-  std::vector<std::vector<byte_t>> bufs;
+  std::vector<bytes_t> bufs;
   // минимум bufs.size() за текущее окно: столько буферов за окно не понадобилось
   size_t low_water = 0;
   // сколько буферов выдано в текущем окне
@@ -29,18 +29,18 @@ struct reusable_buffers_stack {
   }
 
  public:
-  std::vector<byte_t> get_buffer() noexcept {
+  bytes_t get_buffer() noexcept {
     if (++taken == WINDOW)
       trim();
     if (bufs.empty())
       return {};
-    std::vector<byte_t> b = std::move(bufs.back());
+    bytes_t b = std::move(bufs.back());
     bufs.pop_back();
     low_water = std::min(low_water, bufs.size());
     return b;
   }
 
-  void return_buffer(std::vector<byte_t> b) noexcept {
+  void return_buffer(bytes_t b) noexcept {
     if (b.capacity() >= 256 * 1024)
       return;
     b.clear();
