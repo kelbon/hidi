@@ -182,6 +182,25 @@ struct byte_vector {
     return b[i];
   }
 
+  // pre: !empty()
+  [[nodiscard]] byte_t& front() noexcept {
+    assert(sz);
+    return b[0];
+  }
+  [[nodiscard]] const byte_t& front() const noexcept {
+    assert(sz);
+    return b[0];
+  }
+  // pre: !empty()
+  [[nodiscard]] byte_t& back() noexcept {
+    assert(sz);
+    return b[sz - 1];
+  }
+  [[nodiscard]] const byte_t& back() const noexcept {
+    assert(sz);
+    return b[sz - 1];
+  }
+
   // post: capacity() >= n
   void reserve(size_t n) {
     if (n > cap)
@@ -294,5 +313,8 @@ struct byte_vector {
     return std::equal(begin(), end(), other.begin(), other.end());
   }
 };
+
+// байты без префикса
+using bytes_t = byte_vector<0>;
 
 }  // namespace hidi

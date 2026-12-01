@@ -97,6 +97,18 @@ TEST("append") {
   REQUIRE_EQ(cv[4], 'e');
 }
 
+TEST("front and back") {
+  bv v = make("abc");
+  REQUIRE_EQ(v.front(), 'a');
+  REQUIRE_EQ(v.back(), 'c');
+  v.front() = 'A';
+  v.back() = 'C';
+  REQUIRE_EQ(str(v), "AbC");
+  const bv& cv = v;
+  REQUIRE(&cv.front() == v.data());
+  REQUIRE(&cv.back() == v.data() + 2);
+}
+
 TEST("push_back") {
   bv v;
   v.push_back('a');
