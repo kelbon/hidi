@@ -77,7 +77,7 @@ struct byte_vector {
   }
 
   byte_vector& operator=(const byte_vector& other) {
-    if (this == &other)
+    if (this == &other) [[unlikely]]
       return *this;
     // переиспользует память
     assign(other.begin(), other.end());
@@ -110,7 +110,7 @@ struct byte_vector {
   explicit byte_vector(memory_block m) noexcept {
     if (!m.ptr)
       return;
-    if (m.capacity < Prefix) {
+    if (m.capacity < Prefix) [[unlikely]] {
       delete[] m.ptr;
       return;
     }
@@ -230,8 +230,12 @@ struct byte_vector {
   }
 
   void push_back(byte_t x) {
-    resize(sz + 1, uninitialized_byte);
-    b[sz - 1] = x;
+    // копия `sz`: запись байта может алиасить поля вектора, после неё они перечитывались бы из памяти
+    size_t s = sz;
+    if (s == cap) [[unlikely]]
+      reallocate(std::max<size_t>(1, cap * 2));
+    b[s] = x;
+    sz = s + 1;
   }
 
   // вставляет [first, last) перед `pos`, возвращает итератор на первый вставленный байт
@@ -242,14 +246,14 @@ struct byte_vector {
     assert(begin() <= pos && pos <= end());
     size_t off = pos - begin();
     size_t n = last - first;
-    if (n == 0)
+    if (n == 0) [[unlikely]]
       return begin() + off;
     auto* src = reinterpret_cast<const byte_t*>(std::to_address(first));
     assert(!b || src < b - Prefix || src >= b + cap);
     size_t old = sz;
     resize(sz + n, uninitialized_byte);
     // вставка в конец (почти всегда так) - без сдвига
-    if (off != old)
+    if (off != old) [[unlikely]]
       std::memmove(b + off + n, b + off, old - off);
     std::memcpy(b + off, src, n);
     return b + off;
