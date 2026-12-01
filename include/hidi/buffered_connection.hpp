@@ -44,12 +44,12 @@ struct buffered_connection {
   any_io_context_ref io;
 
   // копится до отправки
-  std::vector<byte_t> outbuf;
+  bytes_t outbuf;
   // ждут места в outbuf
   bi::slist<writer_node, bi::cache_last<true>> waiters;
 
   // посылается прямо сейчас
-  std::vector<byte_t> sending;
+  bytes_t sending;
   size_t sending_offset = 0;
 
   // первая ошибка, после неё запись невозможна
