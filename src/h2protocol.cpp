@@ -418,7 +418,7 @@ void parse_http2_request_headers(h2stream& s, std::span<const hpack::byte_t> byt
       protocol_parsed = true;
       if (!s.use_bytes(header.name.str(), header.value.str())) [[unlikely]]
         goto memory_limit_exceeded;
-      req.headers.push_back(http_header_t(":protocol", std::string(hval)));
+      req.headers.push_back_lowercase(":protocol", hval);
     } else {
       goto push_header;
     }
@@ -443,7 +443,8 @@ void parse_http2_request_headers(h2stream& s, std::span<const hpack::byte_t> byt
     }
     if (!s.use_bytes(header.name.str(), header.value.str())) [[unlikely]]
       goto memory_limit_exceeded;
-    req.headers.push_back(http_header_t(std::string(header.name.str()), std::string(header.value.str())));
+    // имя проверено validate_header_name: заглавных нет
+    req.headers.push_back_lowercase(header.name.str(), header.value.str());
   }
 
   checkrequired(":method", method_parsed);

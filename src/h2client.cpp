@@ -610,7 +610,7 @@ dd::task<int> h2client::send_streaming_request(on_header_fn_ptr on_header, on_da
 dd::task<http_response> h2client::send_request(http_request request, deadline_t deadline) {
   http_response rsp;
   auto on_header = [&](std::string_view name, std::string_view value) {
-    rsp.headers.emplace_back(std::string(name), std::string(value));
+    rsp.headers.push_back_lowercase(name, value);  // имя проверено при разборе ответа
   };
   auto on_data_part = [&](std::span<const byte_t> bytes, bool /*last_part*/) {
     rsp.body.insert(rsp.body.end(), bytes.begin(), bytes.end());
@@ -627,7 +627,7 @@ dd::task<http_response> h2client::send_streaming_request(http_request request, s
   assert(makebody);
   http_response rsp;
   auto on_header = [&](std::string_view name, std::string_view value) {
-    rsp.headers.emplace_back(std::string(name), std::string(value));
+    rsp.headers.push_back_lowercase(name, value);  // имя проверено при разборе ответа
   };
   auto on_data_part = [&](std::span<const byte_t> bytes, bool /*last_part*/) {
     rsp.body.insert(rsp.body.end(), bytes.begin(), bytes.end());
@@ -677,7 +677,7 @@ dd::task<int> h2client::send_connect_request(
   };
 
   auto on_header = [&](std::string_view name, std::string_view value) {
-    rsp.headers.emplace_back(std::string(name), std::string(value));
+    rsp.headers.push_back_lowercase(name, value);  // имя проверено при разборе ответа
   };
   node->on_header_fn = &on_header;
   // marks `node` as streaming, so END_STREAM will not be set in HEADERS

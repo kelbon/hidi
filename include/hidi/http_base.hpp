@@ -75,7 +75,7 @@ std::string_view e2str(scheme_e e) noexcept;
 // выставляет UNKNOWN при незнакомом значении (т.к. кастомные схемы это норма)
 bool efromstr(std::string_view, scheme_e&) noexcept;
 
-using http_headers_t = std::vector<http_header_t>;
+using http_headers_t = header_vector;
 
 struct http_response {
   int status = 0;
@@ -114,7 +114,7 @@ struct http_request {
 
   // resets all, but keeps reserved memory
   void reuse() noexcept {
-    headers.clear();
+    headers.clear_for_reuse();
     body.data.clear();
     reuse_string(authority);
     reuse_string(path);
