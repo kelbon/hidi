@@ -7,8 +7,10 @@
 #include "hidi/h2connection.hpp"
 
 #include <hpack/hpack.hpp>
-#include <strswitch/strswitch.hpp>
 #include <zal/zal.hpp>
+
+#include <algorithm>
+#include <array>
 
 namespace hidi {
 
@@ -319,34 +321,38 @@ static protocol_error duplicated_pseudoheader(std::string_view name) {
                         std::format("pseudoheader {} appeared on the list twice", name));
 }
 
+// https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.1-3.1
+// запрещены управляющие символы и пробел, заглавные, DEL и не-ASCII, ':'
+static constexpr bool is_forbidden_in_header_name(unsigned char c) {
+  return c <= 0x20 || (c >= 'A' && c <= 'Z') || c >= 0x7f || c == ':';
+}
+
+static constexpr auto forbidden_in_header_name = [] {
+  std::array<bool, 256> t{};
+  for (int c = 0; c < 256; ++c)
+    t[c] = is_forbidden_in_header_name(c);
+  return t;
+}();
+
 std::optional<std::string> validate_header_name(std::string_view str, std::string_view value) {
-  // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.1-3.1
-  for (unsigned char c : str) {
-    switch (c) {
-      default:
-        continue;
-      case 0x00 ... 0x20:
-      case 0x41 ... 0x5a:
-      case 0x7f ... 0xff:
-      case ':':
-        // websocket, handled here for better hot path
-        if (str != ":protocol") {
-          return std::format("forbidden character 0x{:x} in header name \"{}\")", c, str);
-        }
-    }
+  bool has_forbidden = false;
+  for (unsigned char c : str)
+    has_forbidden |= forbidden_in_header_name[c];
+  // :protocol единственный псевдозаголовок, который сюда доходит
+  if (has_forbidden && str != ":protocol") [[unlikely]] {
+    unsigned char c = *std::ranges::find_if(str, is_forbidden_in_header_name);
+    return std::format("forbidden character 0x{:x} in header name \"{}\"", c, str);
   }
-  // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2-1
-  bool connection_specific =
-      ss::string_switch<bool>(str)
-          .cases("te", "connection", "proxy-connection", "keep-alive", "transfer-encoding", "upgrade", true)
-          .or_default(false);
-  if (connection_specific) [[unlikely]] {
-    // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2-2
-    if (str != "te")
-      return std::format("connection specific header forbidden in HTTP/2, header name: {}", str);
+  // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2-2
+  if (str == "te") [[unlikely]] {
     if (value != "trailers")
       return std::format("TE header with value other than \"trailers\", actual value: {}", value);
+    return std::nullopt;
   }
+  // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2-1
+  if (str == "connection" || str == "keep-alive" || str == "proxy-connection" || str == "transfer-encoding" ||
+      str == "upgrade") [[unlikely]]
+    return std::format("connection specific header forbidden in HTTP/2, header name: {}", str);
   return std::nullopt;
 }
 
