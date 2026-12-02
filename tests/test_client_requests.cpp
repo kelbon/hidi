@@ -587,5 +587,28 @@ CLIENT_TEST("big body ends without empty DATA") {
   co_await server.sync();
 }
 
+TEST("reuse_for_response gives request memory") {
+  http_request req;
+  req.headers = {{"user-agent", "a long enough user agent string"}, {"accept", "*/*"}};
+  std::string_view body = "request body";
+  req.body.data.assign(body.begin(), body.end());
+  const http_header_t* hdrs = req.headers.data();
+  size_t hdrs_cap = req.headers.capacity();
+  const byte_t* data = req.body.data.data();
+  size_t data_cap = req.body.data.capacity();
+
+  http_response rsp = req.reuse_for_response();
+  REQUIRE_EQ(rsp.status, 0);
+
+  REQUIRE(rsp.headers.empty());
+  REQUIRE(rsp.headers.data() == hdrs);
+  REQUIRE_EQ(rsp.headers.capacity(), hdrs_cap);
+  REQUIRE(rsp.body.empty());
+  REQUIRE(rsp.body.data() == data);
+  REQUIRE_EQ(rsp.body.capacity(), data_cap);
+
+  REQUIRE(req.headers.capacity() == 0);
+}
+
 REGISTER_TEST_LISTENER(moko3::gtest_listener);
 MOKO3_MAIN;

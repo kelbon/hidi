@@ -546,6 +546,18 @@ void h2connection::shutdown(reqerr_e::values_e reason) noexcept {
 stream_ptr h2connection::new_stream_node(http_request&& request, deadline_t deadline,
                                          on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
                                          stream_id_t id) {
+  stream_ptr node = take_node(deadline, on_header, on_data_part, id);
+  node->req = std::move(request);
+  return node;
+}
+
+stream_ptr h2connection::new_server_stream_node(stream_id_t id) {
+  // server reader do not uses 'on_header' / 'on_data_part'
+  return take_node(deadline_t::never(), nullptr, nullptr, id);
+}
+
+stream_ptr h2connection::take_node(deadline_t deadline, on_header_fn_ptr on_header,
+                                   on_data_part_fn_ptr on_data_part, stream_id_t id) {
   stream_ptr node;
   if (free_nodes.empty()) {
     node = new h2stream;
@@ -555,7 +567,6 @@ stream_ptr h2connection::new_stream_node(http_request&& request, deadline_t dead
   }
   node->lr_streamlevel_windowsize = remote_settings.initial_stream_window_size;
   node->rl_streamlevel_windowsize = local_settings.initial_stream_window_size;
-  node->req = std::move(request);
   node->streamid = id;
   node->deadline = deadline;
   node->task = nullptr;
@@ -589,7 +600,11 @@ stream_ptr h2connection::new_streaming_stream_node(http_request&& request, deadl
 void h2connection::return_node(h2stream* ptr) noexcept {
   assert(ptr && ptr->connection);
   forget(*ptr);
-  ptr->req = {};
+  ptr->req.reuse();
+  if (ptr->req.headers.capacity() > 32) [[unlikely]]
+    http_headers_t{}.swap(ptr->req.headers);
+  if (ptr->req.body.data.capacity() > 16 * 1024) [[unlikely]]
+    http_body_bytes{}.swap(ptr->req.body.data);
   ptr->makebody.reset();
   // using always server settings, client creates requests, server controls
   if (free_nodes.size() >= server_settings->max_concurrent_streams) {

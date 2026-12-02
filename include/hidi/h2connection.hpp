@@ -535,12 +535,19 @@ struct h2connection {
   stream_ptr new_stream_node(http_request&& request, deadline_t deadline, on_header_fn_ptr on_header,
                              on_data_part_fn_ptr on_data_part, stream_id_t streamid);
 
+  // server side
+  stream_ptr new_server_stream_node(stream_id_t streamid);
+
   // client side
   stream_ptr new_streaming_stream_node(http_request&& request, deadline_t deadline,
                                        on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
                                        stream_id_t streamid, stream_body_maker_t makebody);
 
   void return_node(h2stream* ptr) noexcept;
+
+  // заполняет всё кроме req
+  stream_ptr take_node(deadline_t deadline, on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
+                       stream_id_t streamid);
 
   void ignore_frame(h2frame frame);
 

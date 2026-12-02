@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstring>
 #include <span>
+#include <string>
 
 namespace hidi {
 
@@ -113,6 +114,13 @@ constexpr std::span<T> suffix(std::span<T> s, size_t n) noexcept {
   T* b = s.data() + (s.size() - n);
   T* e = s.data() + s.size();
   return std::span<T>(b, e);
+}
+
+inline void reuse_string(std::string& s) noexcept {
+  s.clear();
+  // shrink_to_fit делает лишнее и хуже по asm
+  if (s.capacity() >= 4 * 1024) [[unlikely]]
+    std::string().swap(s);
 }
 
 }  // namespace hidi

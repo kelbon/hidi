@@ -276,8 +276,7 @@ void h2server_session::on_session_done() noexcept {
 stream_ptr h2server_session::new_empty_stream_node(stream_id_t id) {
   assert((id % 2) == 1);
   assert(id <= MAX_STREAM_ID);
-  // server reader do not uses 'on_header' / 'on_data_part'
-  return connection->new_stream_node({}, deadline_t::never(), nullptr, nullptr, id);
+  return connection->new_server_stream_node(id);
 }
 
 void h2server_session::start_request_assemble(const h2frame& frame, h2stream* existing) {
