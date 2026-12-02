@@ -95,6 +95,16 @@ struct http_header_t {
 
 using http_headers_t = std::vector<http_header_t>;
 
+struct http_response {
+  int status = 0;
+  http_headers_t headers;
+  http_body_bytes body;
+
+  std::string_view body_strview() const noexcept {
+    return {(const char*)body.data(), body.size()};
+  }
+};
+
 // client knows authority and scheme and sets it
 struct http_request {
   // :authority for HTTP/2
@@ -112,15 +122,23 @@ struct http_request {
   http_body body = {};
   // additional headers, all must be lowercase for HTTP/2
   http_headers_t headers;
-};
 
-struct http_response {
-  int status = 0;
-  http_headers_t headers;
-  http_body_bytes body;
+  // creates response with *this headers/body reserved memory
+  [[nodiscard]] http_response reuse_for_response() {
+    headers.clear();
+    body.data.clear();
+    return http_response{.headers = std::move(headers), .body = std::move(body.data)};
+  }
 
-  std::string_view body_strview() const noexcept {
-    return {(const char*)body.data(), body.size()};
+  // resets all, but keeps reserved memory
+  void reuse() noexcept {
+    headers.clear();
+    body.data.clear();
+    reuse_string(authority);
+    reuse_string(path);
+    reuse_string(body.content_type);
+    method = http_method_e::GET;
+    scheme = scheme_e::HTTP;
   }
 };
 
