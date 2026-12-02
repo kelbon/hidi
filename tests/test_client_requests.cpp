@@ -592,7 +592,8 @@ TEST("reuse_for_response gives request memory") {
   req.headers = {{"user-agent", "a long enough user agent string"}, {"accept", "*/*"}};
   std::string_view body = "request body";
   req.body.data.assign(body.begin(), body.end());
-  const http_header_t* hdrs = req.headers.data();
+  // строка длиннее SSO: по адресу видно, что ответ пишет в память запроса
+  const char* hdrs = req.headers.front().hvalue.data();
   size_t hdrs_cap = req.headers.capacity();
   const byte_t* data = req.body.data.data();
   size_t data_cap = req.body.data.capacity();
@@ -601,8 +602,9 @@ TEST("reuse_for_response gives request memory") {
   REQUIRE_EQ(rsp.status, 0);
 
   REQUIRE(rsp.headers.empty());
-  REQUIRE(rsp.headers.data() == hdrs);
   REQUIRE_EQ(rsp.headers.capacity(), hdrs_cap);
+  rsp.headers.push_back("server", "another header value");  // не длиннее строки запроса
+  REQUIRE(rsp.headers.front().hvalue.data() == hdrs);
   REQUIRE(rsp.body.empty());
   REQUIRE(rsp.body.data() == data);
   REQUIRE_EQ(rsp.body.capacity(), data_cap);

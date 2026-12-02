@@ -105,9 +105,9 @@ struct hreq_template {
     for (size_t i = 0; i < count; ++i) {
       std::string value = fuz.rstring(fuz.rint(min_one_header_value_size, max_one_header_value_size));
       if (fuz.rbool(valid_hdr_prob)) {
-        hdrs.emplace_back(fuz.select(realistic_valid_http2_headers()).hname, std::move(value));
+        hdrs.push_back(fuz.select(realistic_valid_http2_headers()).hname, std::move(value));
       } else {
-        hdrs.emplace_back(fuz.select(realistic_invalid_http2_headers()).hname, std::move(value));
+        hdrs.push_back(fuz.select(realistic_invalid_http2_headers()).hname, std::move(value));
         invalid = true;
       }
     }
@@ -122,9 +122,9 @@ struct hreq_template {
     for (size_t i = 0; i < count; ++i) {
       std::string value = fuz.rstring(fuz.rint(min_one_header_value_size, max_one_header_value_size));
       if (fuz.rbool(valid_hdr_prob)) {
-        hdrs.emplace_back(fuz.select(realistic_valid_http2_headers()).hname, std::move(value));
+        hdrs.push_back(fuz.select(realistic_valid_http2_headers()).hname, std::move(value));
       } else {
-        hdrs.emplace_back(fuz.select(realistic_invalid_http2_headers()).hname, std::move(value));
+        hdrs.push_back(fuz.select(realistic_invalid_http2_headers()).hname, std::move(value));
         invalid = true;
       }
     }

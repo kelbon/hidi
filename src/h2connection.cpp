@@ -147,7 +147,8 @@ void h2stream::receive_request_trailers(hpack::decoder& decoder, h2frame hdrs) {
       memory_limit_exceeded = true;
       return;
     }
-    req.headers.push_back(http_header_t(std::string(name), std::string(value)));
+    // имя проверено в receive_trailers_headers: заглавных нет
+    req.headers.push_back_lowercase(name, value);
   };
   // server does not set 'on_header' / 'on_data_part' callbacks, but reuses this function for trailers
   on_header_fn = &onheader;

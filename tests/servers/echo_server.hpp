@@ -29,8 +29,8 @@ struct echo_server : h2server {
     http_response rsp;
     rsp.status = 200;
     if (!req.body.content_type.empty())
-      rsp.headers.emplace_back("content-type", req.body.content_type);
-    rsp.headers.insert(rsp.headers.end(), req.headers.begin(), req.headers.end());
+      rsp.headers.push_back("content-type", req.body.content_type);
+    rsp.headers.insert_range(rsp.headers.end(), req.headers);
     rsp.body = std::move(req.body.data);
     co_return rsp;
   }

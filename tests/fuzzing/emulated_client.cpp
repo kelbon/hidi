@@ -2,6 +2,10 @@
 #include "hidi/asio/asio_executor.hpp"
 #include "hidi/asio/awaiters.hpp"
 
+#include <algorithm>
+#include <array>
+#include <ranges>
+
 #include <kelcoro/algorithm.hpp>
 #include <moko3/moko3.hpp>
 
@@ -15,9 +19,10 @@ static void validate_echo_request(const hreq& req, http_response rsp) {
     // so it should be retunred first, but request.headers does not contain it (must not)
     REQUIRE(!rsp.headers.empty() &&
             rsp.headers.front() == http_header_t{"content-type", req.request.body.content_type});
-    rsp.headers.erase(rsp.headers.begin());
+    REQUIRE(std::ranges::equal(rsp.headers | std::views::drop(1), req.request.headers));
+  } else {
+    REQUIRE(rsp.headers == req.request.headers);
   }
-  REQUIRE(rsp.headers == req.request.headers);
   REQUIRE(rsp.status == 200);
   REQUIRE(rsp.body == req.request.body.data);
 }
@@ -89,7 +94,7 @@ dd::task<void> send_echo_request_connect(fuzzer& fuz, h2client& c, hreq req, boo
   if (websocket) {
     auto& hdrs = req.request.headers;
     req.request.method = http_method_e::CONNECT;
-    hdrs.insert(hdrs.begin(), http_header_t{":protocol", "websocket"});
+    hdrs.insert_range(hdrs.begin(), std::array{http_header_t{":protocol", "websocket"}});
   } else {
     req.request.path = {};
     req.request.method = http_method_e::CONNECT;
