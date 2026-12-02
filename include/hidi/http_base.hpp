@@ -4,6 +4,7 @@
 #pragma once
 
 #include "hidi/http_body.hpp"
+#include "hidi/http_headers.hpp"
 #include "hidi/utils/fn_ref.hpp"
 #include "hidi/utils/memory_queue.hpp"
 
@@ -16,11 +17,6 @@
 #include <kelcoro/channel.hpp>
 
 namespace hidi {
-
-[[nodiscard]] static constexpr bool is_lowercase(std::string_view s) noexcept {
-  auto isuppercasechar = [](char c) { return c >= 'A' && c <= 'Z'; };
-  return std::none_of(s.begin(), s.end(), isuppercasechar);
-}
 
 struct reqerr_e {
   enum values_e : int {
@@ -78,20 +74,6 @@ std::string_view e2str(scheme_e e) noexcept;
 // возвращает false если значение незнакомое
 // выставляет UNKNOWN при незнакомом значении (т.к. кастомные схемы это норма)
 bool efromstr(std::string_view, scheme_e&) noexcept;
-
-struct http_header_t {
-  std::string hname;
-  std::string hvalue;
-
-  std::string_view name() const noexcept {
-    return hname;
-  }
-  std::string_view value() const noexcept {
-    return hvalue;
-  }
-
-  bool operator==(const http_header_t&) const = default;
-};
 
 using http_headers_t = std::vector<http_header_t>;
 

@@ -89,7 +89,7 @@ dd::task<void> send_echo_request_connect(fuzzer& fuz, h2client& c, hreq req, boo
   if (websocket) {
     auto& hdrs = req.request.headers;
     req.request.method = http_method_e::CONNECT;
-    hdrs.insert(hdrs.begin(), http_header_t{{":protocol", "websocket"}});
+    hdrs.insert(hdrs.begin(), http_header_t{":protocol", "websocket"});
   } else {
     req.request.path = {};
     req.request.method = http_method_e::CONNECT;
