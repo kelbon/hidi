@@ -179,7 +179,7 @@ CLIENT_TEST("graceful_stop waits queued requests") {
 }
 
 // после graceful_stop запросы отменяются и клиент не соединяется, пока не restart
-CLIENT_TEST("after graceful_stop requests are cancelled until restart") {
+CLIENT_TEST("after graceful_stop requests are canceled until restart") {
   any_acceptor acceptor = ioctx.create_acceptor(localhost(), /*reuse_address=*/false);
   acceptor.listen();
   client.set_remote(acceptor.get_local_endpoint());
@@ -191,7 +191,7 @@ CLIENT_TEST("after graceful_stop requests are cancelled until restart") {
 
   co_await client.graceful_stop();
   int status = co_await client.send_request(nullptr, nullptr, req, deadline_after(5s));
-  REQUIRE(status == reqerr_e::CANCELLED);
+  REQUIRE(status == reqerr_e::CANCELED);
   REQUIRE(!client.connected() && !client.connecting());
   REQUIRE(!co_await client.try_connect(deadline_after(5s)));
 

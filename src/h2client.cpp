@@ -264,7 +264,7 @@ static void handle_utility_frame(h2frame frame, h2connection& con) {
 }
 
 // writer works on node with reader (window_update / rst_stream possible)
-// also node may be cancelled or destroyed, so writer and reader must never
+// also node may be canceled or destroyed, so writer and reader must never
 // cache node between co_awaits
 dd::job h2client::start_reader_for(h2client* self, h2connection_ptr c) {
   using enum frame_e;
@@ -371,7 +371,7 @@ dd::job h2client::start_reader_for(h2client* self, h2connection_ptr c) {
     goto protocol_error;
   } catch (goaway_exception& gae) {
     HTTP2_LOG(c->logctx, ERROR, "goaway received, {}", gae.what());
-    reason = reqerr_e::SERVER_CANCELLED_REQUEST;
+    reason = reqerr_e::SERVER_CANCELED_REQUEST;
     goto drop_my_connection;
   } catch (std::exception& se) {
     HTTP2_LOG(c->logctx, INFO, "unexpected exception {}", se.what());
@@ -395,7 +395,7 @@ protocol_error:
   send_goaway(&con, 0, goaway_info.errc, std::move(goaway_info.dbginfo)).start_and_detach();
   goto drop_my_connection;
 network_error:
-  reason = ec == boost::asio::error::operation_aborted ? reqerr_e::CANCELLED : reqerr_e::NETWORK_ERR;
+  reason = ec == boost::asio::error::operation_aborted ? reqerr_e::CANCELED : reqerr_e::NETWORK_ERR;
   if (reason == reqerr_e::NETWORK_ERR)
     HTTP2_LOG_TRACE(c->logctx, "reader drops connection after network err: {}", ec.message());
 drop_my_connection:
@@ -470,7 +470,7 @@ dd::task<int> h2client::send_request(on_header_fn_ptr on_header, on_data_part_fn
   // for CONNECT send_connect_request
   assert(request.method != http_method_e::CONNECT);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
   if (deadline.is_reached()) [[unlikely]]
     co_return reqerr_e::TIMEOUT;
   ++m_requestsInProgress;
@@ -483,7 +483,7 @@ dd::task<int> h2client::send_request(on_header_fn_ptr on_header, on_data_part_fn
   if (!con)
     co_return reqerr_e::NETWORK_ERR;
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
   assert(!request.path.empty());
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
   stream_id_t streamid = con->next_streamid();
@@ -509,7 +509,7 @@ dd::task<int> h2client::send_request(client_request_context& ctx, on_header_fn_p
   assert(request.method != http_method_e::CONNECT);
   assert(!ctx);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
   if (deadline.is_reached()) [[unlikely]]
     co_return reqerr_e::TIMEOUT;
   ++m_requestsInProgress;
@@ -522,7 +522,7 @@ dd::task<int> h2client::send_request(client_request_context& ctx, on_header_fn_p
   if (!con)
     co_return reqerr_e::NETWORK_ERR;
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
   assert(!request.path.empty());
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
   stream_id_t streamid = con->next_streamid();
@@ -550,7 +550,7 @@ dd::task<int> h2client::send_streaming_request(on_header_fn_ptr on_header, on_da
   assert(request.body.empty());
   assert(makebody);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
   if (deadline.is_reached()) [[unlikely]]
     co_return reqerr_e::TIMEOUT;
   ++m_requestsInProgress;
@@ -565,7 +565,7 @@ dd::task<int> h2client::send_streaming_request(on_header_fn_ptr on_header, on_da
     co_return reqerr_e::NETWORK_ERR;
 
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
 
   assert(!request.path.empty());
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
@@ -597,9 +597,9 @@ dd::task<int> h2client::send_streaming_request(on_header_fn_ptr on_header, on_da
       throw network_exception{""};
     case PROTOCOL_ERR:
       throw protocol_error(errc_e::PROTOCOL_ERROR);
-    case CANCELLED:
+    case CANCELED:
       throw std::runtime_error("HTTP client: request was canceled");
-    case SERVER_CANCELLED_REQUEST:
+    case SERVER_CANCELED_REQUEST:
       throw std::runtime_error("HTTP client: request was canceled by server");
     default:
     case UNKNOWN_ERR:
@@ -648,7 +648,7 @@ dd::task<int> h2client::send_connect_request(
   assert(request.body.empty());
   assert(makestream);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
   if (deadline.is_reached()) [[unlikely]]
     co_return reqerr_e::TIMEOUT;
   ++m_requestsInProgress;
@@ -661,7 +661,7 @@ dd::task<int> h2client::send_connect_request(
   if (!con)
     co_return reqerr_e::NETWORK_ERR;
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELLED;
+    co_return reqerr_e::CANCELED;
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
   stream_id_t streamid = con->next_streamid();
   HTTP2_LOG_TRACE(con->logctx, "sending CONNECT request, streamid: {}", streamid);
@@ -695,7 +695,7 @@ dd::task<int> h2client::send_connect_request(
     // сервер завершил стрим ответом, туннеля нет. Отказ (не 2xx, например 407 от прокси) возвращается
     // статусом, а 2xx без туннеля считается отменой запроса сервером
     if (status >= 200 && status < 300)
-      throw_bad_status(reqerr_e::SERVER_CANCELLED_REQUEST);
+      throw_bad_status(reqerr_e::SERVER_CANCELED_REQUEST);
     co_return status;
   }
 
@@ -758,7 +758,7 @@ dd::task<void> h2client::graceful_stop() {
   while (m_connectionGate.active_count() > 0) {
     if (m_notYetReadyConnection) {
       h2connection_ptr c = std::move(m_notYetReadyConnection);
-      c->shutdown(reqerr_e::CANCELLED);
+      c->shutdown(reqerr_e::CANCELED);
       break;
     }
     co_await sleep(std::chrono::milliseconds(1), ec);
@@ -771,7 +771,7 @@ dd::task<void> h2client::graceful_stop() {
   // notify all not started requests about stop
   notify_connection_waiters(nullptr);
   // drop our connection correctly if exists
-  drop_connection(reqerr_e::CANCELLED);
+  drop_connection(reqerr_e::CANCELED);
 
   co_await yield_on_ioctx(*&ioctx());
   m_connectionGate.reopen();
@@ -812,10 +812,10 @@ void h2client::cancel_all() noexcept {
            m_connectionWaiters.empty();
   };
   while (!all_canceled()) {
-    drop_connection(reqerr_e::CANCELLED);
+    drop_connection(reqerr_e::CANCELED);
     notify_connection_waiters(nullptr);
     if (m_notYetReadyConnection)
-      m_notYetReadyConnection->shutdown(reqerr_e::CANCELLED);
+      m_notYetReadyConnection->shutdown(reqerr_e::CANCELED);
     if (!ioctx().running_in_this_thread())
       ioctx().poll();  // do smth pending
   }

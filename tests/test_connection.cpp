@@ -633,7 +633,7 @@ dd::task<void> test_h2connection::wait_connection_dropped(deadline_t deadline, s
 void test_h2connection::close() {
   if (con) {
     FAKE_HTTP2_LOG(INFO, "");
-    con->shutdown(reqerr_e::values_e::CANCELLED);
+    con->shutdown(reqerr_e::values_e::CANCELED);
   }
 }
 

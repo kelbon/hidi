@@ -397,7 +397,7 @@ dd::job write_stream_data(stream_ptr node, h2connection_ptr con, writer_callback
   co_return;
 end:
   con->finish_request(
-      snode, ec != boost::asio::error::operation_aborted ? reqerr_e::NETWORK_ERR : reqerr_e::CANCELLED);
+      snode, ec != boost::asio::error::operation_aborted ? reqerr_e::NETWORK_ERR : reqerr_e::CANCELED);
   cbs->neterrcb();
 } catch (std::exception& e) {
   con->finish_request(*node, reqerr_e::UNKNOWN_ERR);
@@ -493,7 +493,7 @@ dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb,
         if (!one_frame)
           continuations_end(*con);
         // otherwise will be finished by drop_connection with
-        // reqerr_e::cancelled
+        // reqerr_e::canceled
         if (ec != boost::asio::error::operation_aborted)
           con->finish_request(*node, reqerr_e::NETWORK_ERR);
 
