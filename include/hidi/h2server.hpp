@@ -55,14 +55,10 @@ struct h2server {
   }
 
   // invoked only after `answer_before_data` returned true
-  // request body.data.empty() == true
-  // Note: request.body is empty, but body.content_type may be setted
-  // returned response must not contain body data
-  // if returned `stream_body_maker_t` is empty, just sends HEADERS, e.g. unaccepted websocket stream
-  // Note: ctx.stream_response must not be used in this function
-  virtual dd::task<std::pair<http_response, bistream_body_maker_t>> handle_request_stream(http_request,
-                                                                                          memory_queue_ptr,
-                                                                                          request_context) {
+  // same as `handle_request`, but request body from memory queue
+  // Note: request.body.data is empty, but body.content_type may be setted
+  // Note: CONNECT tunnel response must not have trailers (RFC 9113 8.5)
+  virtual dd::task<http_response> handle_request_stream(http_request, memory_queue_ptr, request_context) {
     assert(false);
     std::terminate();
   }

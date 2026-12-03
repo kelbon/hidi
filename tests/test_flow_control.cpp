@@ -165,10 +165,6 @@ CLIENT_TEST("not stable chunk is sent as it was yielded") {
   REQUIRE(h.promise().result_or_rethrow().status == 200);
 }
 
-static streaming_body_t empty_body(request_context) {
-  co_return;
-}
-
 // потоковый обработчик, который начинает читать тело только по команде теста
 struct slow_reader_server : h2server {
   using h2server::h2server;
@@ -178,9 +174,7 @@ struct slow_reader_server : h2server {
   bool answer_before_data(const http_request&) const noexcept override {
     return true;
   }
-  dd::task<std::pair<http_response, bistream_body_maker_t>> handle_request_stream(http_request,
-                                                                                  memory_queue_ptr q,
-                                                                                  request_context) override {
+  dd::task<http_response> handle_request_stream(http_request, memory_queue_ptr q, request_context) override {
     while (!start_reading)
       co_await yield_on_ioctx(*&ioctx());
     for (;;) {
@@ -189,7 +183,7 @@ struct slow_reader_server : h2server {
         break;
       read_bytes += chunk.size();
     }
-    co_return {http_response{.status = 200}, &empty_body};
+    co_return http_response{.status = 200};
   }
   dd::task<http_response> handle_request(http_request, request_context) override {
     co_return http_response{.status = 200};
@@ -298,10 +292,9 @@ struct ignore_body_server : h2server {
     bytes_t body(RESPONSE_SIZE, byte_t('r'));
     co_yield std::span<const byte_t>(body);
   }
-  dd::task<std::pair<http_response, bistream_body_maker_t>> handle_request_stream(http_request,
-                                                                                  memory_queue_ptr,
-                                                                                  request_context) override {
-    co_return {http_response{.status = 200}, &response_body};
+  dd::task<http_response> handle_request_stream(http_request, memory_queue_ptr,
+                                                request_context ctx) override {
+    co_return ctx.stream_response(200, {}, response_body(ctx));
   }
   dd::task<http_response> handle_request(http_request, request_context) override {
     co_return http_response{.status = 200};
@@ -363,11 +356,10 @@ struct independent_reader_server : h2server {
     reader_aborted = q->aborted();
     reader_ended = true;
   }
-  dd::task<std::pair<http_response, bistream_body_maker_t>> handle_request_stream(http_request,
-                                                                                  memory_queue_ptr q,
-                                                                                  request_context) override {
+  dd::task<http_response> handle_request_stream(http_request, memory_queue_ptr q,
+                                                request_context ctx) override {
     (void)read_body(std::move(q));
-    co_return {http_response{.status = 200}, &response_body};
+    co_return ctx.stream_response(200, {}, response_body(ctx));
   }
   dd::task<http_response> handle_request(http_request, request_context) override {
     co_return http_response{.status = 200};

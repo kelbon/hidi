@@ -53,10 +53,9 @@ dd::task<hidi::http_response> handle_request(hidi::http_request, hidi::request_c
 
 ## Стриминг запроса и CONNECT
 
-Чтобы получить запрос сразу после хедеров (до данных), нужно переопределить `answer_before_data` и вернуть `true`.
+Нужно ли отвечать на запрос целиком или потоком определяется `answer_before_data`. Если `answer_before_data` возвращает `true`, то вместо `handle_request` вызывается `handle_request_stream`, который отличается только тем что получает данные не целиком, а через `memory_queue`
 
-Тогда вместо `handle_request` вызывается `handle_request_stream`: тело
-запроса приходит по кускам через `memory_queue`, а ответ - тоже канал. Так же устроены CONNECT и websocket
+Это можно использовать для поддержки CONNECT и websocket
 (чтобы клиент увидел поддержку сервером websocket, используйте опцию `supports_websocket`)
 
 ```cpp
@@ -72,11 +71,11 @@ static hidi::streaming_body_t echo(hidi::memory_queue_ptr q, hidi::request_conte
   }
 }
 
-dd::task<std::pair<hidi::http_response, hidi::bistream_body_maker_t>> handle_request_stream(
-    hidi::http_request, hidi::memory_queue_ptr q, hidi::request_context) override {
-  hidi::http_response rsp;
-  rsp.status = 200;
-  co_return {std::move(rsp), std::bind_front(&echo, q)};
+dd::task<hidi::http_response> handle_request_stream(hidi::http_request r, hidi::memory_queue_ptr q,
+                                                    hidi::request_context ctx) override {
+  if (r.path != "/echo")
+    co_return hidi::http_response{.status = 404};
+  co_return ctx.stream_response(200, /*headers*/{}, echo(q, ctx));
 }
 ```
 

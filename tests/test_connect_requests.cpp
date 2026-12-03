@@ -36,14 +36,12 @@ struct bistream_test_server : h2server {
     REQUIRE(!q->aborted());
   }
 
-  dd::task<std::pair<http_response, bistream_body_maker_t>> handle_request_stream(
-      http_request req, memory_queue_ptr q, request_context ctx) override {
+  dd::task<http_response> handle_request_stream(http_request req, memory_queue_ptr q,
+                                                request_context ctx) override {
     co_await ctx.send_interim_response(100);
-    http_response rsp;
-    rsp.status = 200;
-    rsp.headers = std::move(req.headers);
-    rsp.headers.push_back({"ok", "accepted"});
-    co_return {std::move(rsp), std::bind_front(&stream_body, q)};
+    http_headers_t headers = std::move(req.headers);
+    headers.push_back({"ok", "accepted"});
+    co_return ctx.stream_response(200, std::move(headers), stream_body(q, ctx));
   }
 
   dd::task<http_response> handle_request(http_request req, request_context ctx) override {
@@ -102,7 +100,8 @@ static void test_connect_requests() {
   bistream_test_server server(nullptr, h2server_options{.idle_timeout = std::chrono::seconds(50000)});
 
   server.listen(server_endpoint{.addr = addr, .reuse_address = true});
-  h2client client(addr, nullptr, {.ping_interval = duration_t::max(), .allow_requests_before_server_settings = true});
+  h2client client(addr, nullptr,
+                  {.ping_interval = duration_t::max(), .allow_requests_before_server_settings = true});
   run_requests(client, 100, addr).start_and_detach();
 
   fuz.run_until([] { return done.load(); }, server.ioctx(), client.ioctx());
@@ -241,6 +240,142 @@ static void test_rst_stream() {
   }
 }
 
+// handle_request_stream отвечает так же, как handle_request: любым ответом, в том числе через stream_response
+struct answer_before_data_server : h2server {
+  using h2server::h2server;
+
+  bool answer_before_data(const http_request&) const noexcept override {
+    return true;
+  }
+
+  // собирает тело запроса и отдаёт его обратно, в конце трейлеры (как gRPC)
+  static streaming_body_t echo_with_trailers(memory_queue_ptr q, http_headers_t& trailers) {
+    bytes_t body;
+    while (!q->last_chunk_received()) {
+      bytes_t chunk = co_await q->next_chunk();
+      body.insert(body.end(), chunk.begin(), chunk.end());
+    }
+    co_yield std::span<const byte_t>(body);
+    trailers.push_back("grpc-status", "0");
+  }
+
+  dd::task<http_response> handle_request_stream(http_request req, memory_queue_ptr q,
+                                                request_context ctx) override {
+    if (req.path == "/echo") {
+      co_return ctx.stream_response(200, {}, [q](http_headers_t& trailers, request_context) mutable {
+        return echo_with_trailers(std::move(q), trailers);
+      });
+    }
+    if (req.path == "/bad") {
+      // отказ с телом, тело запроса не читается
+      http_response rsp{.status = 400};
+      std::string_view body = "bad request";
+      rsp.body.assign(body.begin(), body.end());
+      co_return rsp;
+    }
+    // отказ без тела (например websocket): только HEADERS с END_STREAM
+    http_response rsp{.status = 403};
+    rsp.headers.push_back("reason", "rejected");
+    co_return rsp;
+  }
+
+  // запросы без тела
+  dd::task<http_response> handle_request(http_request req, request_context) override {
+    http_response rsp{.status = 200};
+    rsp.body.assign(req.path.begin(), req.path.end());
+    co_return rsp;
+  }
+};
+
+static streaming_body_t never_called_tunnel(http_response, memory_queue_ptr, request_context) {
+  REQUIRE(false);  // отказ без тела: туннель не создаётся
+  co_return;
+}
+
+static streaming_body_t ten_chunks(std::string& sent) {
+  for (int i = 0; i < 10; ++i) {
+    auto bytes = fuz.rbytes(1000);
+    sent.append((const char*)bytes.data(), bytes.size());
+    co_yield bytes;
+  }
+}
+
+static std::string_view as_string(const http_body_bytes& b) {
+  return std::string_view((const char*)b.data(), b.size());
+}
+
+static dd::task<void> answer_before_data_requests(h2client& client, bool& done) {
+  on_scope_exit {
+    done = true;
+  };
+  auto deadline = [] { return deadline_after(5s); };
+  http_headers_t rejected{{"reason", "rejected"}};
+
+  // CONNECT (например websocket): отказ, туннель не создаётся
+  http_request connect;
+  connect.authority = "abcd";
+  connect.method = hidi::http_method_e::CONNECT;
+  REQUIRE_EQ(co_await client.send_connect_request(connect, &never_called_tunnel, deadline()), 403);
+
+  // запрос с телом целиком: отказ без тела
+  http_request put;
+  put.path = "/reject";
+  put.method = hidi::http_method_e::PUT;
+  put.body.content_type = "text/plain";
+  put.body.data.resize(15, byte_t(1));
+  http_response rsp = co_await client.send_request(put, deadline());
+  REQUIRE_EQ(rsp.status, 403);
+  REQUIRE(rsp.headers == rejected);
+  REQUIRE(rsp.body.empty());
+
+  // потоковый запрос: тело ещё отправляется, когда приходит отказ
+  http_request streaming = put;
+  streaming.body.data.clear();
+  std::string sent;
+  rsp = co_await client.send_streaming_request(streaming, ten_chunks(sent), deadline());
+  REQUIRE_EQ(rsp.status, 403);
+  REQUIRE(rsp.headers == rejected);
+  REQUIRE(rsp.body.empty());
+
+  // отказ с телом
+  put.path = "/bad";
+  rsp = co_await client.send_request(put, deadline());
+  REQUIRE_EQ(rsp.status, 400);
+  REQUIRE_EQ(as_string(rsp.body), "bad request");
+
+  // stream_response с трейлерами в ответ на потоковый запрос (не CONNECT)
+  streaming.path = "/echo";
+  sent.clear();
+  rsp = co_await client.send_streaming_request(streaming, ten_chunks(sent), deadline());
+  REQUIRE_EQ(rsp.status, 200);
+  REQUIRE(as_string(rsp.body) == sent);
+  REQUIRE(rsp.headers == http_headers_t{{"grpc-status", "0"}});
+
+  // соединение живо: обычный запрос после всего
+  http_request get;
+  get.path = "/after";
+  get.method = hidi::http_method_e::GET;
+  rsp = co_await client.send_request(get, deadline());
+  REQUIRE_EQ(rsp.status, 200);
+  REQUIRE_EQ(as_string(rsp.body), "/after");
+}
+
+static void test_answer_before_data() {
+  answer_before_data_server server;
+  size_t accepted = 0;
+  server.set_accept_callback([&](any_connection_t con) {
+    ++accepted;
+    server.serve(std::move(con));
+  });
+  server.listen({addr});
+  h2client client(addr, nullptr, {.ping_interval = duration_t::max()});
+
+  bool done = false;
+  answer_before_data_requests(client, done).start_and_detach();
+  fuz.run_until(done, server.ioctx(), client.ioctx());
+  REQUIRE_EQ(accepted, 1);  // все запросы по одному соединению
+}
+
 void segfault_handler(int sig) {
   std::cerr << "segfault, stacktrace:\n" << boost::stacktrace::stacktrace() << '\n';
   std::exit(1);
@@ -251,4 +386,5 @@ int main() {
 
   test_rst_stream();
   test_connect_requests();
+  test_answer_before_data();
 }

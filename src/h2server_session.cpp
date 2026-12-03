@@ -103,14 +103,8 @@ static dd::task<int> send_response(stream_ptr node, h2server_session& session) {
     if (!node->answered_before_data) {
       rsp = co_await session.server->handle_request(std::move(node->req), request_context(*node));
     } else {
-      auto [brsp, maker] = co_await session.server->handle_request_stream(
-          std::move(node->req), new memory_queue(*node), request_context(*node));
-      assert(brsp.body.empty());            // function contract violated
-      assert(!node->makebody.has_value());  // ctx.stream_response must not be used here
-      rsp = std::move(brsp);
-      node->makebody = [n = &*node, makeout = std::move(maker)](http_headers_t&, request_context) mutable {
-        return makeout(request_context(*n));
-      };
+      rsp = co_await session.server->handle_request_stream(std::move(node->req), new memory_queue(*node),
+                                                           request_context(*node));
     }
   } catch (critical_stream_error& e) {
     HTTP2_LOG(session.logctx(), ERROR, "handle request failed: {}", e.what());
