@@ -699,11 +699,11 @@ dd::task<int> h2client::send_connect_request(
   if (node->timers_hook.is_linked())
     erase_byref(con->timers, *node);
   if (node->end_stream_received) [[unlikely]] {
-    // сервер завершил стрим ответом, туннеля нет. Отказ (не 2xx, например 407 от прокси) возвращается
-    // статусом, а 2xx без туннеля считается отменой запроса сервером
+    // 2xx без туннеля считается отменой запроса сервером
     if (status >= 200 && status < 300)
       throw_bad_status(reqerr_e::SERVER_CANCELED_REQUEST);
-    co_return status;
+    // Отказ (не 2xx, например 407 от прокси)
+    throw connect_rejected(status, std::move(rsp.headers));
   }
 
   // server accepted connect request

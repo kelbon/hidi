@@ -250,8 +250,8 @@ CLIENT_TEST("CONNECT request contains :authority") {
 }
 
 // Ответ на CONNECT с END_STREAM в HEADERS означает, что туннеля нет. Отказ (например 407 от прокси)
-// возвращается статусом, а не теряется за ошибкой отмены
-CLIENT_TEST("CONNECT rejected without body returns status") {
+// бросается вместе с заголовками, а не теряется за ошибкой отмены
+CLIENT_TEST("CONNECT rejected without body throws connect_rejected") {
   auto server = co_await fake_server_session(ioctx, {localhost()}, client);
   co_await emulate_server_connection(server);
   auto makestream = [](http_response, memory_queue_ptr, request_context) -> streaming_body_t { co_return; };
@@ -272,7 +272,13 @@ CLIENT_TEST("CONNECT rejected without body returns status") {
   std::vector<header> rejected{{":status", "407"}, {"proxy-authenticate", "Basic"}};
   co_await server.send_headers(1, rejected, /*endstream=*/true);
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(h.promise().result_or_rethrow() == 407);
+  try {
+    (void)h.promise().result_or_rethrow();
+    REQUIRE(false);
+  } catch (connect_rejected& e) {
+    REQUIRE_EQ(e.status, 407);
+    REQUIRE(e.headers == headers_vector{{"proxy-authenticate", "Basic"}});
+  }
   // туннель не начинается, по завершённому стриму ничего не отправляется
   co_await server.sync();
 }
