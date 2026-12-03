@@ -44,8 +44,8 @@ int main() try {
   rr.path = "/abc";
   rr.headers = {{"header1", "value1"}};
   std::string bd = "hello world";
-  rr.body.content_type = "text/plain";
-  rr.body.data.assign(bd.begin(), bd.end());
+  rr.headers.set_content_type("text/plain");
+  rr.body.assign(bd.begin(), bd.end());
   bool done = false;
   dd::chain(emulate_client_n(fuz, client1, tem, 100, 10, {.stream = 0, .connect = 0}), [&] {
     done = true;

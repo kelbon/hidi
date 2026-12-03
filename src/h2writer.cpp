@@ -15,7 +15,7 @@
 #include "hidi/h2protocol.hpp"
 #include "hidi/h2send_frames.hpp"
 #include "hidi/http_base.hpp"
-#include "hidi/http_body.hpp"
+#include "hidi/http_body_bytes.hpp"
 #include "hidi/asio/asio_executor.hpp"
 #include "hidi/request_context.hpp"
 
@@ -48,7 +48,6 @@ static void generate_http2_connect_headers(const h2stream& node, hpack::encoder&
     // do not handle / reorder user headers here to make sure
     // echo server will exactly copy what user writes in request
     assert(req.headers.front().name() == ":protocol");
-    assert(req.body.content_type.empty());
     using hdrs = hpack::static_table_t::values;
     hdrs scheme = req.scheme == scheme_e::HTTPS ? hdrs::scheme_https : hdrs::scheme_http;
     encoder.encode_header_fully_indexed(scheme, out);
@@ -107,9 +106,6 @@ static void generate_http2_headers_to(const h2stream& node, hpack::encoder& enco
     assert(node.status > 0);
     encoder.encode_status(node.status, out);
   }
-
-  if (!request.body.content_type.empty())
-    encoder.encode_with_cache(hdrs::content_type, request.body.content_type, out);
 
   // custom headers
 
@@ -301,7 +297,7 @@ static streaming_body_t body_in_chunks(http_body_bytes body) {
 template <bool IS_CLIENT>
 static void write_body_detached(stream_ptr node, h2connection_ptr con, writer_callbacks_ptr cbs) {
   assert(!node->is_output_streaming());
-  node->makebody = [body = std::move(node->req.body.data)](http_headers_t&, request_context) mutable {
+  node->makebody = [body = std::move(node->req.body)](http_headers_t&, request_context) mutable {
     return body_in_chunks(std::move(body));
   };
   (void)write_stream_data<IS_CLIENT>(std::move(node), std::move(con), std::move(cbs));
@@ -348,7 +344,7 @@ dd::job write_stream_data(stream_ptr node, h2connection_ptr con, writer_callback
                                              part.data.data() + part.data.size(),
                                              /*allow_end_stream=*/part.end_stream, ec);
     } else {
-      http_body_bytes& data = snode.req.body.data;
+      http_body_bytes& data = snode.req.body;
       data.resize(part.data.size(), uninitialized_byte);
       memcpy(data.data(), part.data.data(), part.data.size());
       co_await write_data</*Inplace=*/true>(snode, *con, data.data(), data.data() + data.size(),
@@ -519,11 +515,11 @@ dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb,
       }
 
       // send data
-      if (node->req.body.data.size() > size_t(std::max<cfint_t>(node->lr_streamlevel_windowsize, 0))) {
+      if (node->req.body.size() > size_t(std::max<cfint_t>(node->lr_streamlevel_windowsize, 0))) {
         // один стрим не должен блокировать все другие
         write_body_detached<IS_CLIENT>(node, con, cbs);
-      } else if (!node->req.body.data.empty()) {
-        http_body_bytes& body = node->req.body.data;
+      } else if (!node->req.body.empty()) {
+        http_body_bytes& body = node->req.body;
         co_await write_data</*Inplace=*/true>(*node, *con, body.data(), body.data() + body.size(),
                                               /*allow_end_stream=*/true, ec);
 

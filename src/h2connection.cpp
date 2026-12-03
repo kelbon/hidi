@@ -22,8 +22,6 @@ void trace_request_headers(const h2stream& node, bool fromclient, const log_cont
   } else {
     s += std::format(":status: {}\n", node.status);
   }
-  if (!req.body.content_type.empty())
-    s += std::format("content-type: {}\n", req.body.content_type);
   for (auto& h : req.headers)
     s += std::format("name: {}, value: {}\n", h.name(), h.value());
   HTTP2_LOG_TRACE(logctx, "{}", s);
@@ -248,7 +246,7 @@ void h2stream::receive_request_data(h2frame frame) {
                 streamid);
       throw stream_error(errc_e::ENHANCE_YOUR_CALM, streamid, "too many bytes used");
     }
-    req.body.data.insert(req.body.data.end(), frame.data.begin(), frame.data.end());
+    req.body.insert(req.body.end(), frame.data.begin(), frame.data.end());
   } else {
     // до колбека: memory_queue по нему отличает END_STREAM от обрыва
     end_stream_received = frame.header.flags & flags::END_STREAM;
@@ -604,8 +602,8 @@ void h2connection::return_node(h2stream* ptr) noexcept {
   ptr->req.reuse();
   if (ptr->req.headers.capacity() > 32) [[unlikely]]
     http_headers_t{}.swap(ptr->req.headers);
-  if (ptr->req.body.data.capacity() > 16 * 1024) [[unlikely]]
-    http_body_bytes{}.swap(ptr->req.body.data);
+  if (ptr->req.body.capacity() > 16 * 1024) [[unlikely]]
+    http_body_bytes{}.swap(ptr->req.body);
   ptr->makebody.reset();
   // using always server settings, client creates requests, server controls
   if (free_nodes.size() >= server_settings->max_concurrent_streams) {

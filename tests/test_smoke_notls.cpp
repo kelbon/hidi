@@ -3,6 +3,7 @@
 #include <fuzzer.hpp>
 
 #include <iostream>
+#include <ranges>
 
 #define error_if(...)                                       \
   if ((__VA_ARGS__)) {                                      \
@@ -37,14 +38,16 @@ GCC_WORKAROUND http_response answer_req(http_request req) {
     rsp.status = 200;
     rsp.headers = EXPECTED_HEADERS;
     rsp.body.insert(rsp.body.end(), EXPECTED_DATA.begin(), EXPECTED_DATA.end());
-    error_if(!req.body.data.empty());
+    error_if(!req.body.empty());
   } else if (req.path == STREAM_REQUEST_PATH) {
     rsp.status = 200;
-    error_if(req.headers != EXPECTED_HEADERS);
-    error_if(std::string(req.body.strview()) != EXPECTED_DATA);
+    // первым идёт content-type запроса (из HEADERS), дальше трейлеры
+    error_if(req.headers.empty() || req.headers.front() != http_header_t{"content-type", "text/plain"});
+    error_if(!std::ranges::equal(req.headers | std::views::drop(1), EXPECTED_HEADERS));
+    error_if(std::string(req.body_strview()) != EXPECTED_DATA);
     // echo
-    rsp.headers = req.headers;
-    rsp.body = req.body.data;
+    rsp.headers.insert_range(rsp.headers.end(), req.headers | std::views::drop(1));
+    rsp.body = req.body;
   } else {
     error_if(true);
   }
@@ -69,7 +72,7 @@ struct test_server : h2server {
   dd::task<http_response> handle_request_stream(http_request req, memory_queue_ptr q,
                                                 request_context ctx) override {
     error_if(req.headers != EXPECTED_CONNECT_HEADERS);
-    error_if(!req.body.data.empty());
+    error_if(!req.body.empty());
     error_if(req.path != "/ada");
     co_return ctx.stream_response(200, {{"okay", "accepted"}}, handle_connect_request(q, ctx));
   }
@@ -113,7 +116,7 @@ dd::task<http_response> make_test_stream_request(h2client& client) {
       .path = std::string(STREAM_REQUEST_PATH),
       .method = http_method_e::PUT,
   };
-  req.body.content_type = "text/plain";
+  req.headers.set_content_type("text/plain");
   auto body = [](http_headers_t& trailers, request_context) { return makebody(trailers); };
   co_return co_await client.send_streaming_request(std::move(req), body, deadline_t::never());
 }

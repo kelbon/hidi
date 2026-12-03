@@ -169,7 +169,7 @@ struct h2stream {
     return on_data_part_fn != nullptr;
   }
   [[nodiscard]] bool has_body() const noexcept {
-    return is_output_streaming() || !req.body.data.empty();
+    return is_output_streaming() || !req.body.empty();
   }
 
   // precondition: started
@@ -702,7 +702,7 @@ inline bool h2stream::use_bytes(size_t n) noexcept {
 }
 
 #ifdef HTTP2_ENABLE_TRACE
-void trace_request_headers(h2stream const&, bool fromclient, const log_context& logctx);
+void trace_request_headers(const h2stream&, bool fromclient, const log_context& logctx);
 #endif
 
 }  // namespace hidi

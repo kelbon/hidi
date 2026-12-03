@@ -65,7 +65,7 @@ CLIENT_TEST("request deadline while body waits for window") {
   co_await emulate_server_connection(server);
 
   http_request req = make_request(client, http_method_e::PUT);
-  req.body.data.resize(200'000);
+  req.body.resize(200'000);
   auto h = client.send_request(std::move(req), deadline_after(300ms)).start_and_detach(true);
   on_scope_exit {
     h.destroy();

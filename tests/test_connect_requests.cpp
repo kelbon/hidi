@@ -135,8 +135,8 @@ static dd::generator<dd::task<http_response>> different_requests(h2client& clien
   http_request r;
   r.path = "/abc";
   r.method = hidi::http_method_e::PUT;
-  r.body.content_type = "text/plain";
-  r.body.data.resize(15, byte_t(1));
+  r.headers.set_content_type("text/plain");
+  r.body.resize(15, byte_t(1));
   auto deadline = [&] { return deadline_after(timeout); };
 
   // regular PUT request with body
@@ -321,8 +321,8 @@ static dd::task<void> answer_before_data_requests(h2client& client, bool& done) 
   http_request put;
   put.path = "/reject";
   put.method = hidi::http_method_e::PUT;
-  put.body.content_type = "text/plain";
-  put.body.data.resize(15, byte_t(1));
+  put.headers.set_content_type("text/plain");
+  put.body.resize(15, byte_t(1));
   http_response rsp = co_await client.send_request(put, deadline());
   REQUIRE_EQ(rsp.status, 403);
   REQUIRE(rsp.headers == rejected);
@@ -330,7 +330,7 @@ static dd::task<void> answer_before_data_requests(h2client& client, bool& done) 
 
   // потоковый запрос: тело ещё отправляется, когда приходит отказ
   http_request streaming = put;
-  streaming.body.data.clear();
+  streaming.body.clear();
   std::string sent;
   rsp = co_await client.send_streaming_request(streaming, ten_chunks(sent), deadline());
   REQUIRE_EQ(rsp.status, 403);

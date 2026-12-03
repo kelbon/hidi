@@ -13,7 +13,7 @@ memory_queue::memory_queue(h2stream& node) noexcept {
   n = &node;
   // on server side memory queue must be created after receiving HEADERS, before any DATA
   // on client side must be created only in send_connect_request, no data is sent for it
-  assert(node.req.body.data.empty());
+  assert(node.req.body.empty());
 }
 
 bool memory_queue::aborted() const noexcept {

@@ -547,7 +547,7 @@ dd::task<int> h2client::send_request(client_request_context& ctx, on_header_fn_p
 dd::task<int> h2client::send_streaming_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
                                                http_request request, stream_body_maker_t makebody,
                                                deadline_t deadline) {
-  assert(request.body.data.empty());
+  assert(request.body.empty());
   assert(makebody);
   if (stop_requested()) [[unlikely]]
     co_return reqerr_e::CANCELLED;
@@ -645,7 +645,7 @@ dd::task<int> h2client::send_connect_request(
     move_only_fn<streaming_body_t(http_response, memory_queue_ptr, request_context)> makestream,
     deadline_t deadline) {
   assert(request.method == http_method_e::CONNECT);
-  assert(request.body.data.empty());
+  assert(request.body.empty());
   assert(makestream);
   if (stop_requested()) [[unlikely]]
     co_return reqerr_e::CANCELLED;

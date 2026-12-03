@@ -32,7 +32,7 @@ struct h2spec_server : h2server {
       std::string_view len = hdr->hvalue;
       size_t value;
       auto [ptr, ec] = std::from_chars(len.data(), len.data() + len.size(), value);
-      if (ec != std::errc{} || value != r.body.data.size())
+      if (ec != std::errc{} || value != r.body.size())
         throw stream_error(errc_e::PROTOCOL_ERROR, ctx.streamid(),
                            "\"content-length\" does not equal to DATA len");
     }

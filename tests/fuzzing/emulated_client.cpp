@@ -14,17 +14,9 @@ using namespace std::chrono_literals;
 namespace hidi::fuzzing {
 
 static void validate_echo_request(const hreq& req, http_response rsp) {
-  if (!req.request.body.content_type.empty()) {
-    // content-type should be encoded first (after pseudoheaders, until custom headers)
-    // so it should be retunred first, but request.headers does not contain it (must not)
-    REQUIRE(!rsp.headers.empty() &&
-            rsp.headers.front() == http_header_t{"content-type", req.request.body.content_type});
-    REQUIRE(std::ranges::equal(rsp.headers | std::views::drop(1), req.request.headers));
-  } else {
-    REQUIRE(rsp.headers == req.request.headers);
-  }
+  REQUIRE(rsp.headers == req.request.headers);
   REQUIRE(rsp.status == 200);
-  REQUIRE(rsp.body == req.request.body.data);
+  REQUIRE(rsp.body == req.request.body);
 }
 
 dd::task<void> send_echo_request(fuzzer& fuz, h2client& c, hreq req) try {
@@ -52,7 +44,7 @@ dd::task<void> send_echo_request_as_stream(fuzzer& fuz, h2client& c, hreq req) t
     co_await net.sleep(timer, d, ec);
   };
   auto bodystr = streaming_body_with_trailers(
-      as_streaming_body(fuz.chunks_delayed(req.request.body.data, 0, 30, sleepcb)), req.trailers);
+      as_streaming_body(fuz.chunks_delayed(req.request.body, 0, 30, sleepcb)), req.trailers);
   req.request.body = {};
   http_response rsp = co_await c.send_streaming_request(req.request, std::move(bodystr), req.deadline);
   validate_echo_request(req, std::move(rsp));
@@ -100,7 +92,7 @@ dd::task<void> send_echo_request_connect(fuzzer& fuz, h2client& c, hreq req, boo
     req.request.method = http_method_e::CONNECT;
     req.request.authority = "some.api";
   }
-  req.request.body.data = {};  // do_makestream ignores data and sent smth random generated
+  req.request.body = {};  // do_makestream ignores data and sent smth random generated
   int x = co_await c.send_connect_request(req.request, do_makestream(fuz, req.request.headers));
   REQUIRE(x == 200);
 } catch (std::exception& e) {

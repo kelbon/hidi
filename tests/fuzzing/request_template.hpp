@@ -72,7 +72,7 @@ struct hreq_template {
     r.request.authority = gen_authority(fuz, invalid);
     r.request.path = gen_path(fuz, invalid);
     r.request.headers = gen_headers(fuz, invalid);
-    r.request.body = gen_body(fuz);
+    r.request.body = gen_body(fuz, r.request.headers);
     r.trailers = gen_trailers(fuz, invalid);
     if (fuz.rbool(deadline_prob))
       r.deadline = deadline_after(std::chrono::milliseconds(fuz.rint(500, 5000)));
@@ -131,15 +131,14 @@ struct hreq_template {
     return hdrs;
   }
 
-  http_body gen_body(fuzzer& fuz) const {
+  // content-type (если выбран) добавляется в `hdrs`
+  http_body_bytes gen_body(fuzzer& fuz, http_headers_t& hdrs) const {
     if (!fuz.rbool(body_prob))
       return {};
-    http_body r;
     if (fuz.rbool(body_content_type_prob))
-      r.content_type = "text/plain";
+      hdrs.set_content_type("text/plain");
     auto str = fuz.rstring(fuz.rint(min_body_sz, max_body_sz));
-    r.data.assign(str.begin(), str.end());
-    return r;
+    return http_body_bytes(str.begin(), str.end());
   }
 };
 

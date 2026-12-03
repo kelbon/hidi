@@ -49,14 +49,14 @@ struct h2server {
 
   // invoked when only headers for request received and data will be received
   // if `true` returned, `handle_request_stream` invoked instead of `handle_request`,
-  // Note: request.body is empty, but body.content_type may be setted
+  // Note: request.body is empty
   virtual bool answer_before_data(const http_request& r) const noexcept {
     return false;
   }
 
   // invoked only after `answer_before_data` returned true
   // same as `handle_request`, but request body from memory queue
-  // Note: request.body.data is empty, but body.content_type may be setted
+  // Note: request.body is empty
   // Note: CONNECT tunnel response must not have trailers (RFC 9113 8.5)
   virtual dd::task<http_response> handle_request_stream(http_request, memory_queue_ptr, request_context) {
     assert(false);
