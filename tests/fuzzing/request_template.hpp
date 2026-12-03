@@ -36,13 +36,13 @@ struct methods_weights {
 std::span<const std::string_view> realistic_valid_pathes();
 std::span<const std::string_view> realistic_valid_authorities();
 std::span<const std::string_view> realistic_invalid_authorities();
-std::span<const http_header_t> realistic_valid_http2_headers();
-std::span<const http_header_t> realistic_invalid_http2_headers();
+std::span<const http_header> realistic_valid_http2_headers();
+std::span<const http_header> realistic_invalid_http2_headers();
 
 // returns request + is_valid
 struct hreq {
   http_request request;
-  http_headers_t trailers;
+  headers_vector trailers;
   deadline_t deadline;
   bool is_valid = true;
 };
@@ -99,8 +99,8 @@ struct hreq_template {
       return "";  // unsetted
   }
 
-  http_headers_t gen_headers(fuzzer& fuz, bool& invalid) const {
-    http_headers_t hdrs;
+  headers_vector gen_headers(fuzzer& fuz, bool& invalid) const {
+    headers_vector hdrs;
     size_t count = fuz.rint(min_hdrs_count, max_hdrs_count);
     for (size_t i = 0; i < count; ++i) {
       std::string value = fuz.rstring(fuz.rint(min_one_header_value_size, max_one_header_value_size));
@@ -114,10 +114,10 @@ struct hreq_template {
     return hdrs;
   }
 
-  http_headers_t gen_trailers(fuzzer& fuz, bool& invalid) const {
+  headers_vector gen_trailers(fuzzer& fuz, bool& invalid) const {
     if (!fuz.rbool(trailers_prob))
       return {};
-    http_headers_t hdrs;
+    headers_vector hdrs;
     size_t count = fuz.rint(min_trailer_hdrs_count, max_trailer_hdrs_count);
     for (size_t i = 0; i < count; ++i) {
       std::string value = fuz.rstring(fuz.rint(min_one_header_value_size, max_one_header_value_size));
@@ -132,13 +132,13 @@ struct hreq_template {
   }
 
   // content-type (если выбран) добавляется в `hdrs`
-  http_body_bytes gen_body(fuzzer& fuz, http_headers_t& hdrs) const {
+  http_body gen_body(fuzzer& fuz, headers_vector& hdrs) const {
     if (!fuz.rbool(body_prob))
       return {};
     if (fuz.rbool(body_content_type_prob))
       hdrs.set_content_type("text/plain");
     auto str = fuz.rstring(fuz.rint(min_body_sz, max_body_sz));
-    return http_body_bytes(str.begin(), str.end());
+    return http_body(str.begin(), str.end());
   }
 };
 

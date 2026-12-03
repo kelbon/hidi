@@ -15,7 +15,7 @@ bool request_context::canceled() const noexcept {
   return node->canceled_by_rststream || node->connection->is_dropped();
 }
 
-http_response request_context::stream_response(int status, http_headers_t hdrs,
+http_response request_context::stream_response(int status, headers_vector hdrs,
                                                stream_body_maker_t makebody) {
   assert(status > 0);
   assert(makebody);
@@ -28,7 +28,7 @@ http_response request_context::stream_response(int status, http_headers_t hdrs,
   return rsp;
 }
 
-dd::task<void> request_context::send_interim_response(int status, http_headers_t hdrs) {
+dd::task<void> request_context::send_interim_response(int status, headers_vector hdrs) {
   assert(status >= 100 && status <= 199);
   assert(node);
   if (!node->connection)

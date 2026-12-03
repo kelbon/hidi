@@ -27,7 +27,7 @@ struct h2spec_server : h2server {
   dd::task<http_response> handle_request(http_request r, request_context ctx) override {
     answer_stream = !answer_stream;
     // some specific h2 test for content-length, which i dont want to handle in server
-    auto hdr = std::ranges::find(r.headers, "content-length", &http_header_t::hname);
+    auto hdr = std::ranges::find(r.headers, "content-length", &http_header::hname);
     if (hdr != r.headers.end()) {
       std::string_view len = hdr->hvalue;
       size_t value;

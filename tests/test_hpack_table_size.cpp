@@ -167,8 +167,8 @@ CLIENT_TEST("client encoder signals table size from server SETTINGS") {
     req.path = "/";
     req.scheme = scheme_e::HTTP;
     req.authority = client.get_remote().to_string();
-    req.headers.push_back(http_header_t{"x-const", "v"});
-    req.headers.push_back(http_header_t{"x-unique", unique_value(i)});
+    req.headers.push_back(http_header{"x-const", "v"});
+    req.headers.push_back(http_header{"x-unique", unique_value(i)});
     handles.push_back(client.send_request(std::move(req), deadline_after(5s)).start_and_detach(true));
 
     auto r = co_await server.receive_req();

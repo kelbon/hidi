@@ -8,6 +8,6 @@
 namespace hidi {
 
 // 9 байт перед данными тела: при отправке туда пишется заголовок DATA фрейма (FRAME_HEADER_LEN)
-using http_body_bytes = byte_vector<9>;
+using http_body = byte_vector<9>;
 
 }  // namespace hidi

@@ -19,15 +19,15 @@ using namespace hidi;
 constexpr inline std::string_view STREAM_REQUEST_PATH = "/bcd";
 constexpr inline std::string_view REQUEST_PATH = "/abc";
 
-const inline http_headers_t EXPECTED_HEADERS{
-    hidi::http_header_t{"hash", "55555"},
-    hidi::http_header_t{"ok", "yes"},
-    hidi::http_header_t{"content-type", "mycontent/type"},
+const inline headers_vector EXPECTED_HEADERS{
+    hidi::http_header{"hash", "55555"},
+    hidi::http_header{"ok", "yes"},
+    hidi::http_header{"content-type", "mycontent/type"},
 };
 
-const inline http_headers_t EXPECTED_CONNECT_HEADERS{
-    hidi::http_header_t{":protocol", "websocket"},
-    hidi::http_header_t{"some-special-hdr", "chat, superchat"},
+const inline headers_vector EXPECTED_CONNECT_HEADERS{
+    hidi::http_header{":protocol", "websocket"},
+    hidi::http_header{"some-special-hdr", "chat, superchat"},
 };
 
 constexpr inline std::string_view EXPECTED_DATA = "hello world!";
@@ -42,7 +42,7 @@ GCC_WORKAROUND hidi::http_response answer_req(hidi::http_request req) {
   } else if (req.path == STREAM_REQUEST_PATH) {
     rsp.status = 200;
     // первым идёт content-type запроса (из HEADERS), дальше трейлеры
-    error_if(req.headers.empty() || req.headers.front() != http_header_t{"content-type", "text/plain"});
+    error_if(req.headers.empty() || req.headers.front() != http_header{"content-type", "text/plain"});
     error_if(!std::ranges::equal(req.headers | std::views::drop(1), EXPECTED_HEADERS));
     error_if(std::string(req.body_strview()) != EXPECTED_DATA);
     // echo
@@ -105,7 +105,7 @@ void check_streaming_response(const hidi::http_response& rsp) {
   error_if(rsp.body_strview() != EXPECTED_DATA);
 }
 
-hidi::streaming_body_t makebody(hidi::http_headers_t& trailers) {
+hidi::streaming_body_t makebody(hidi::headers_vector& trailers) {
   for (const char& c : EXPECTED_DATA)
     co_yield std::string_view(&c, 1);
   trailers = EXPECTED_HEADERS;
@@ -117,14 +117,14 @@ dd::task<hidi::http_response> make_test_stream_request(hidi::h2client& client) {
       .method = hidi::http_method_e::PUT,
   };
   req.headers.set_content_type("text/plain");
-  auto body = [](hidi::http_headers_t& trailers, request_context) { return makebody(trailers); };
+  auto body = [](hidi::headers_vector& trailers, request_context) { return makebody(trailers); };
   co_return co_await client.send_streaming_request(std::move(req), body, hidi::deadline_t::never());
 }
 
 streaming_body_t websocket_connect_test(http_response rsp, memory_queue_ptr q, request_context) {
   error_if(!rsp.body.empty());
   error_if(rsp.status != 200);
-  error_if(rsp.headers != http_headers_t{{"okay", "accepted"}});
+  error_if(rsp.headers != headers_vector{{"okay", "accepted"}});
 
   std::string data = "hello world!";
 

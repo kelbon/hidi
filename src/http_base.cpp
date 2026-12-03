@@ -105,8 +105,8 @@ bool efromstr(std::string_view str, scheme_e& s) noexcept {
   return s != UNKNOWN;
 }
 
-stream_body_maker_t streaming_body_with_trailers(streaming_body_t body, http_headers_t trailers) {
-  return [b = std::move(body), t = std::move(trailers)](http_headers_t& hdrs,
+stream_body_maker_t streaming_body_with_trailers(streaming_body_t body, headers_vector trailers) {
+  return [b = std::move(body), t = std::move(trailers)](headers_vector& hdrs,
                                                         request_context) mutable -> streaming_body_t {
     co_yield dd::elements_of(std::move(b));
     hdrs = std::move(t);

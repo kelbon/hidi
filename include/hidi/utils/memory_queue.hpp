@@ -10,7 +10,7 @@
 
 #include "hidi/h2connection_fwd.hpp"
 #include "hidi/utils/macro.hpp"
-#include "hidi/http_body_bytes.hpp"
+#include "hidi/http_body.hpp"
 
 namespace hidi {
 

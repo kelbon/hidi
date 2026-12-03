@@ -21,7 +21,7 @@ CLIENT_TEST("HEADERS and CONTINUATION are not separated by other frames") {
   req.path = "/";
   req.scheme = scheme_e::HTTP;
   req.authority = client.get_remote().to_string();
-  req.headers.push_back(http_header_t("x-big", std::string(40 * 1024 * 1024, 'a')));
+  req.headers.push_back(http_header("x-big", std::string(40 * 1024 * 1024, 'a')));
   auto handle =
       client.send_request(std::move(req), deadline_after(30s)).start_and_detach(/*stop_at_end=*/true);
   on_scope_exit {

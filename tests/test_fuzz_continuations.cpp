@@ -44,7 +44,7 @@ int main() try {
   rr.path = "/abc";
   for (int i = 0; i < 5; ++i) {
     std::string bigstr = fuz.rstring(hidi::MIN_MAX_FRAME_LEN + fuz.rint(1, 100));
-    rr.headers.push_back(hidi::http_header_t(std::format("header{}", i), std::move(bigstr)));
+    rr.headers.push_back(hidi::http_header(std::format("header{}", i), std::move(bigstr)));
   }
   std::string bd = "hello world";
   rr.headers.set_content_type("text/plain");

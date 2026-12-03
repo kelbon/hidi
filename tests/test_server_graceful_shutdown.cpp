@@ -17,7 +17,7 @@ SERVER_TEST("graceful shutdown does not refuse trailers of active stream") {
       {":scheme", "http"},
       {":authority", addr.address().to_string()},
   };
-  const http_body_bytes body(10, byte_t('a'));
+  const http_body body(10, byte_t('a'));
   // тело без END_STREAM, сервер ждёт трейлеры
   co_await client.send_req(1, hdrs, body, /*endstream=*/false);
 
@@ -49,7 +49,7 @@ SERVER_TEST("graceful shutdown refuses new streams") {
       {":authority", addr.address().to_string()},
   };
   // активный стрим не даёт сессии завершиться сразу после GOAWAY
-  co_await client.send_req(1, hdrs, http_body_bytes(10, byte_t('a')), /*endstream=*/false);
+  co_await client.send_req(1, hdrs, http_body(10, byte_t('a')), /*endstream=*/false);
   co_await client.sync();
 
   server.shutdown().start_and_detach();
@@ -75,7 +75,7 @@ SERVER_TEST("shutdown with stuck stream") {
       {":scheme", "http"},
       {":authority", addr.address().to_string()},
   };
-  co_await client.send_req(1, hdrs, http_body_bytes(10, byte_t('a')), /*endstream=*/false);
+  co_await client.send_req(1, hdrs, http_body(10, byte_t('a')), /*endstream=*/false);
   co_await client.sync();
 
   SECTION("deadline") {

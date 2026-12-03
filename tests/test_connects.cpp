@@ -42,9 +42,9 @@ CLIENT_TEST("trailers") {
   req.body.assign(bodydata.begin(), bodydata.end());
   req.method = hidi::http_method_e::GET;
   req.path = "/mypath";
-  req.headers.push_back(http_header_t{"name", "value"});
+  req.headers.push_back(http_header{"name", "value"});
   req.headers.set_content_type("text/plain");
-  http_headers_t trailers{{"trail1", "trail_value"}};
+  headers_vector trailers{{"trail1", "trail_value"}};
   client.send_request_with_trailers(req, trailers, 10s).start_and_detach();
 
   hdrs_and_data hd = co_await server.receive_req();

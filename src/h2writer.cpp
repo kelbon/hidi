@@ -15,7 +15,7 @@
 #include "hidi/h2protocol.hpp"
 #include "hidi/h2send_frames.hpp"
 #include "hidi/http_base.hpp"
-#include "hidi/http_body_bytes.hpp"
+#include "hidi/http_body.hpp"
 #include "hidi/asio/asio_executor.hpp"
 #include "hidi/request_context.hpp"
 
@@ -28,7 +28,7 @@ namespace hidi {
 
 constexpr inline auto H2FHL = FRAME_HEADER_LEN;
 // тело отправляется Inplace: заголовок фрейма пишется прямо в префикс
-static_assert(http_body_bytes::prefix_size == H2FHL);
+static_assert(http_body::prefix_size == H2FHL);
 
 // client-side
 static void generate_http2_connect_headers(const h2stream& node, hpack::encoder& encoder, bytes_t& bytes) {
@@ -37,8 +37,8 @@ static void generate_http2_connect_headers(const h2stream& node, hpack::encoder&
   auto& req = node.req;
   auto out = std::back_inserter(bytes);
   // https://datatracker.ietf.org/doc/html/rfc8441#section-4
-  bool extended_connect = std::ranges::find(req.headers, std::string_view(":protocol"),
-                                            &http_header_t::name) != req.headers.end();
+  bool extended_connect =
+      std::ranges::find(req.headers, std::string_view(":protocol"), &http_header::name) != req.headers.end();
 
   encoder.encode(hpack::static_table_t::method_get, "CONNECT", out);
   // does not check single value "websocket" for :protocol pseudoheader for future extensions
@@ -252,7 +252,7 @@ static dd::task<void> write_continuations(h2connection_ptr con, stream_id_t stre
   }
 }
 
-static dd::task<void> write_trailers(h2connection& con, stream_id_t streamid, http_headers_t headers,
+static dd::task<void> write_trailers(h2connection& con, stream_id_t streamid, headers_vector headers,
                                      io_error_code& ec) {
   HTTP2_LOG_TRACE(con.logctx, "sendind trailers for stream {}", streamid);
   HIDI_WAIT_WRITE(con);
@@ -285,7 +285,7 @@ static dd::task<void> write_trailers(h2connection& con, stream_id_t streamid, ht
     co_await write_continuations(&con, streamid, fhdr.length + H2FHL, std::move(bytes), ec);
 }
 
-static streaming_body_t body_in_chunks(http_body_bytes body) {
+static streaming_body_t body_in_chunks(http_body body) {
   constexpr size_t CHUNK = 64 * 1024;
   for (size_t off = 0; off < body.size(); off += CHUNK) {
     size_t len = std::min(CHUNK, body.size() - off);
@@ -297,7 +297,7 @@ static streaming_body_t body_in_chunks(http_body_bytes body) {
 template <bool IS_CLIENT>
 static void write_body_detached(stream_ptr node, h2connection_ptr con, writer_callbacks_ptr cbs) {
   assert(!node->is_output_streaming());
-  node->makebody = [body = std::move(node->req.body)](http_headers_t&, request_context) mutable {
+  node->makebody = [body = std::move(node->req.body)](headers_vector&, request_context) mutable {
     return body_in_chunks(std::move(body));
   };
   (void)write_stream_data<IS_CLIENT>(std::move(node), std::move(con), std::move(cbs));
@@ -313,7 +313,7 @@ dd::job write_stream_data(stream_ptr node, h2connection_ptr con, writer_callback
   io_error_code ec;
 
   // channel may fill trailers to send them
-  http_headers_t trailers;
+  headers_vector trailers;
 
   // Note: order. `chan` destroyed before `makebody` (which destroyed in `return_node`)
   streaming_body_t chan = snode.makebody(trailers, request_context(*node));
@@ -344,7 +344,7 @@ dd::job write_stream_data(stream_ptr node, h2connection_ptr con, writer_callback
                                              part.data.data() + part.data.size(),
                                              /*allow_end_stream=*/part.end_stream, ec);
     } else {
-      http_body_bytes& data = snode.req.body;
+      http_body& data = snode.req.body;
       data.resize(part.data.size(), uninitialized_byte);
       memcpy(data.data(), part.data.data(), part.data.size());
       co_await write_data</*Inplace=*/true>(snode, *con, data.data(), data.data() + data.size(),
@@ -519,7 +519,7 @@ dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb,
         // один стрим не должен блокировать все другие
         write_body_detached<IS_CLIENT>(node, con, cbs);
       } else if (!node->req.body.empty()) {
-        http_body_bytes& body = node->req.body;
+        http_body& body = node->req.body;
         co_await write_data</*Inplace=*/true>(*node, *con, body.data(), body.data() + body.size(),
                                               /*allow_end_stream=*/true, ec);
 

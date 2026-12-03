@@ -38,16 +38,16 @@ struct request_context {
   // For example if server want to send big file. Also can send trailers (by settings headers passed into
   // channel)
   // precondition: makebody.has_value(), status > 0
-  [[nodiscard("return it")]] http_response stream_response(int status, http_headers_t,
+  [[nodiscard("return it")]] http_response stream_response(int status, headers_vector,
                                                            stream_body_maker_t makebody);
 
-  [[nodiscard("return it")]] http_response stream_response(int status, http_headers_t hdrs,
+  [[nodiscard("return it")]] http_response stream_response(int status, headers_vector hdrs,
                                                            streaming_body_t body) {
     return stream_response(status, std::move(hdrs), streaming_body_without_trailers(std::move(body)));
   }
 
   // precondition: status is informational (in range [100, 199])
-  dd::task<void> send_interim_response(int status, http_headers_t hdrs = {});
+  dd::task<void> send_interim_response(int status, headers_vector hdrs = {});
 
   any_io_context_ptr owner_ioctx() const;
 };

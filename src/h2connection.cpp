@@ -601,9 +601,9 @@ void h2connection::return_node(h2stream* ptr) noexcept {
   forget(*ptr);
   ptr->req.reuse();
   if (ptr->req.headers.capacity() > 32) [[unlikely]]
-    http_headers_t{}.swap(ptr->req.headers);
+    headers_vector{}.swap(ptr->req.headers);
   if (ptr->req.body.capacity() > 16 * 1024) [[unlikely]]
-    http_body_bytes{}.swap(ptr->req.body);
+    http_body{}.swap(ptr->req.body);
   ptr->makebody.reset();
   // using always server settings, client creates requests, server controls
   if (free_nodes.size() >= server_settings->max_concurrent_streams) {
