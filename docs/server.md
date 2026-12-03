@@ -1,9 +1,64 @@
 # Сервер
 
-Однопоточный сервер создаётся как наследник `hidi::h2server`, переопределяющий по крайней мере `handle_request`. Подробности интерфейса в
-[h2server.hpp](../include/hidi/h2server.hpp)
+Однопоточный сервер создаётся наследованием от `hidi::h2server`, обязателен для override только `handle_request`
 
 Многопоточный сервер создаётся из однопоточного с помощью `hidi::h2server_mt`
+
+
+## Интерфейс
+
+Интерфейс [однопоточного сервера](../include/hidi/h2server.hpp):
+
+```cpp
+struct h2server {
+  // если `ssl` == nullptr сервер без TLS
+  // `io` - цикл событий и фабрика соединений, обычно его не нужно менять
+  explicit h2server(server_ssl_context_ptr ssl = nullptr, h2server_options = {},
+                    any_io_context io = make_asio_io_context());
+
+  // обрабатывает запрос от клиента целиком
+  // вылетевшее исключение приводит к тому что клиенту отправляется RST_STREAM
+  // см. critical_stream_error/stream_error если нужно более точно контролировать ошибку/сбросить соединение
+  virtual dd::task<http_response> handle_request(http_request r, request_context ctx) = 0;
+
+  // вызывается только для запросов состоящих не только из хедеров
+  // если вернёт `true`, вместо `handle_request` будет вызван `handle_request_stream`,
+  virtual bool answer_before_data(const http_request& r) const noexcept;
+
+  // вызывается только если `answer_before_data` вернул `true`
+  // то же, что и `handle_request`, но получает body из memory_queue
+  virtual dd::task<http_response> handle_request_stream(
+      http_request r, memory_queue_ptr q, request_context ctx);
+
+  // возвращает адрес к которому система прикрепила слушателя
+  internet_address listen(server_endpoint);
+
+  // перестаёт принимать запросы, досылает начатые ответы
+  // обрывает сессии, если они не успели до таймаута
+  dd::task<void> shutdown(deadline_t deadline = deadline_t::never());
+  // обрывает сессии не досылая начатые ответы
+  dd::task<void> terminate();
+
+  // начинает shutdown
+  void request_stop(deadline_t);
+
+  size_t sessions_count() const noexcept;
+  // возвращает переданный в конструкторе io
+  any_io_context& ioctx();
+  const h2server_options& get_options() const noexcept;
+  // новые опции применяются к будущим сессиям
+  void set_options(h2server_options);
+
+  // обрабатывает соединения на текущем потоке, пока сервер не остановят
+  void run();
+
+  // полезно для реализации своего многопоточного сервера
+  void set_accept_callback(move_only_fn<void(any_connection_t)> cb);
+  void serve(any_connection_t);
+};
+```
+
+## Пример
 
 ```cpp
 #include <hidi/h2server.hpp>
@@ -30,10 +85,6 @@ int main() {
 }
 ```
 
-- `nullptr` вместо TLS контекста - сервер без TLS
-- `my_server` можно использовать напрямую как однопоточный сервер - `listen`, затем `run`
-- остановка: `request_stop` (новые сессии не принимаются, текущие запросы дорабатывают)
-
 ## Стриминг ответа
 
 Тело отдаётся по кускам из канала (`dd::channel`). Канал может заполнить трейлеры
@@ -53,7 +104,7 @@ dd::task<hidi::http_response> handle_request(hidi::http_request, hidi::request_c
 
 ## Стриминг запроса и CONNECT
 
-Нужно ли отвечать на запрос целиком или потоком определяется `answer_before_data`. Если `answer_before_data` возвращает `true`, то вместо `handle_request` вызывается `handle_request_stream`, который отличается только тем что получает данные не целиком, а через `memory_queue`
+Нужно ли отвечать на запрос целиком или потоком определяется `answer_before_data`. Если `answer_before_data` возвращает `true`, вместо `handle_request` вызывается `handle_request_stream`, который отличается только тем что получает данные не целиком, а через `memory_queue`
 
 Это можно использовать для поддержки CONNECT и websocket
 (чтобы клиент увидел поддержку сервером websocket, используйте опцию `supports_websocket`)
@@ -84,4 +135,3 @@ dd::task<hidi::http_response> handle_request_stream(hidi::http_request r, hidi::
 Опции сервера подробно описаны в [h2server_options.hpp](../include/hidi/h2server_options.hpp)
 
 Отдельно стоит упомянуть `h2server_options::hardened()` - готовый набор опций для защиты сервера, выходящего в открытый интернет
-
