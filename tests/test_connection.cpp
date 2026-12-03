@@ -343,8 +343,8 @@ dd::task<std::unordered_map<stream_id_t, hdrs_and_data>> test_h2connection::rece
   co_return done;
 }
 
-dd::task<void> test_h2connection::send_rsp(stream_id_t streamid, std::vector<header> headers,
-                                           http_body_bytes body, bool endstream) {
+dd::task<void> test_h2connection::send_rsp(stream_id_t streamid, std::vector<header> headers, http_body body,
+                                           bool endstream) {
   FAKE_HTTP2_LOG(INFO, "");
   h2test_frame hdrs;
 
@@ -378,8 +378,8 @@ dd::task<void> test_h2connection::send_headers(stream_id_t streamid, std::vector
   return send_rsp(streamid, std::move(headers), {}, endstream);
 }
 
-dd::task<void> test_h2connection::send_req(stream_id_t streamid, std::vector<header> headers,
-                                           http_body_bytes body, bool endstream) {
+dd::task<void> test_h2connection::send_req(stream_id_t streamid, std::vector<header> headers, http_body body,
+                                           bool endstream) {
   REQUIRE(is_client());
   return send_rsp(streamid, std::move(headers), std::move(body), endstream);
 }

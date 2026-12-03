@@ -82,7 +82,7 @@ SERVER_TEST("GOAWAY debug info is truncated") {
 
   std::vector<header> hdrs{
       {":method", "POST"}, {":path", "/"}, {":scheme", "http"}, {":authority", addr.address().to_string()}};
-  co_await client.send_req(1, hdrs, http_body_bytes{}, /*endstream=*/false);
+  co_await client.send_req(1, hdrs, http_body{}, /*endstream=*/false);
   // псевдохедеры в трейлерах запрещены, и сервер отвечает GOAWAY с именем этого хедера в debug info
   auto trailers = client.encode_headers({{":" + std::string(20000, 'x'), "value"}});
   co_await client.send_raw_hdr(1, trailers, /*end_stream=*/true);

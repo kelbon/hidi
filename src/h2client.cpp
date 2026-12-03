@@ -681,7 +681,7 @@ dd::task<int> h2client::send_connect_request(
   };
   node->on_header_fn = &on_header;
   // marks `node` as streaming, so END_STREAM will not be set in HEADERS
-  node->makebody = [](http_headers_t&, request_context) -> streaming_body_t {
+  node->makebody = [](headers_vector&, request_context) -> streaming_body_t {
     assert(false);
     std::terminate();
   };
@@ -702,7 +702,7 @@ dd::task<int> h2client::send_connect_request(
   // server accepted connect request
   rsp.status = status;
 
-  auto makechan = [rsp = std::move(rsp), mkstream = std::move(makestream)](http_headers_t&,
+  auto makechan = [rsp = std::move(rsp), mkstream = std::move(makestream)](headers_vector&,
                                                                            request_context ctx) mutable {
     return mkstream(std::move(rsp), new memory_queue(*ctx.node), ctx);
   };

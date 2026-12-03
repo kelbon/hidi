@@ -83,7 +83,7 @@ SERVER_TEST("server bytes limit") {
         {":authority", addr.address().to_string()},
     };
 
-    co_await client.send_req(1, hdrs, http_body_bytes(10, byte_t(1)), /*endstream=*/false);
+    co_await client.send_req(1, hdrs, http_body(10, byte_t(1)), /*endstream=*/false);
 
     std::vector<header> trailers{
         {"big_header", std::string(LIMIT, char(1))},
@@ -305,7 +305,7 @@ SERVER_TEST("big requests") {
         {":authority", addr.address().to_string()},
         {std::string(EXPECTED_BODY_HASH_HDR), std::format("{}", hash)},
     };
-    http_body_bytes bytes(body.begin(), body.end());
+    http_body bytes(body.begin(), body.end());
     expected_hashs[id] = hash;
     client.send_req(id, std::move(hdrs), std::move(bytes)).start_and_detach();
     id += 2;

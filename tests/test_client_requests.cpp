@@ -29,7 +29,7 @@ CLIENT_TEST("user exception in on_header stops sending request body") {
     req.method = http_method_e::PUT;
     req.path = "/";
     req.authority = client.get_remote().to_string();
-    stream_body_maker_t body = [&](http_headers_t&, request_context) {
+    stream_body_maker_t body = [&](headers_vector&, request_context) {
       return two_parts_body(send_second, second_yielded, ioctx);
     };
     try {
@@ -149,7 +149,7 @@ CLIENT_TEST("request canceled by destroy") {
   SECTION("sending streaming body") {
     bool send_second = false;
     bool second_yielded = false;
-    stream_body_maker_t body = [&](http_headers_t&, request_context) {
+    stream_body_maker_t body = [&](headers_vector&, request_context) {
       return two_parts_body(send_second, second_yielded, ioctx);
     };
     auto h = client
@@ -305,8 +305,8 @@ CLIENT_TEST("user exception from on_header keeps hpack decoder in sync") {
   co_await server.send_headers(streamid, hdrs, /*endstream=*/true);
   co_await wait_until([&] { return h2.done(); }, ioctx);
   http_response rsp = h2.promise().result_or_rethrow();
-  REQUIRE(std::ranges::find(rsp.headers, http_header_t{"x-first", "1"}) != rsp.headers.end());
-  REQUIRE(std::ranges::find(rsp.headers, http_header_t{"x-second", "2"}) != rsp.headers.end());
+  REQUIRE(std::ranges::find(rsp.headers, http_header{"x-first", "1"}) != rsp.headers.end());
+  REQUIRE(std::ranges::find(rsp.headers, http_header{"x-second", "2"}) != rsp.headers.end());
 }
 
 // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.1.1
@@ -354,7 +354,7 @@ CLIENT_TEST("malformed response headers is stream error") {
   co_await server.send_headers(streamid, ok, /*endstream=*/true);
   co_await wait_until([&] { return h2.done(); }, ioctx);
   http_response rsp = h2.promise().result_or_rethrow();
-  REQUIRE(std::ranges::find(rsp.headers, http_header_t{"x-after", "2"}) != rsp.headers.end());
+  REQUIRE(std::ranges::find(rsp.headers, http_header{"x-after", "2"}) != rsp.headers.end());
 }
 
 // Исключение из on_header завершает задачу запроса, как обычное исключение: задача доходит до конца при
@@ -530,7 +530,7 @@ CLIENT_TEST("streaming body ends with chunk::end_stream") {
 
   // stable на буферизованном соединении - запись без копирования
   const bool stable = GENERATE(false, true);
-  stream_body_maker_t body = [&](http_headers_t& trailers, request_context) {
+  stream_body_maker_t body = [&](headers_vector& trailers, request_context) {
     trailers = {{"x-trailer", "value"}};
     return body_ending_with_end_stream(stable);
   };

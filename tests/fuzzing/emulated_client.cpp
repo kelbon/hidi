@@ -53,7 +53,7 @@ dd::task<void> send_echo_request_as_stream(fuzzer& fuz, h2client& c, hreq req) t
 }
 
 static move_only_fn<streaming_body_t(http_response, memory_queue_ptr, request_context)> do_makestream(
-    fuzzer& fuz, http_headers_t hdrs) {
+    fuzzer& fuz, headers_vector hdrs) {
   return [&fuz, hdrs = std::move(hdrs)](http_response rsp, memory_queue_ptr q,
                                         request_context ctx) -> streaming_body_t {
     REQUIRE(rsp.status == 200);
@@ -86,7 +86,7 @@ dd::task<void> send_echo_request_connect(fuzzer& fuz, h2client& c, hreq req, boo
   if (websocket) {
     auto& hdrs = req.request.headers;
     req.request.method = http_method_e::CONNECT;
-    hdrs.insert_range(hdrs.begin(), std::array{http_header_t{":protocol", "websocket"}});
+    hdrs.insert_range(hdrs.begin(), std::array{http_header{":protocol", "websocket"}});
   } else {
     req.request.path = {};
     req.request.method = http_method_e::CONNECT;

@@ -86,8 +86,8 @@ std::span<const std::string_view> realistic_invalid_authorities() {
   return arr;
 }
 
-std::span<const http_header_t> realistic_valid_http2_headers() {
-  static http_header_t hdrs[] = {
+std::span<const http_header> realistic_valid_http2_headers() {
+  static http_header hdrs[] = {
       {"x-biz-trace", "TraceEnabled"},
       {"client-request-id", "72AA1CB9-62C1-4CF9-A4A3-3AD1125F36B7"},
       {"x-internal-session", "Session=abc123"},
@@ -142,8 +142,8 @@ std::span<const http_header_t> realistic_valid_http2_headers() {
   return hdrs;
 }
 
-std::span<const http_header_t> realistic_invalid_http2_headers() {
-  static http_header_t hdrs[] = {
+std::span<const http_header> realistic_invalid_http2_headers() {
+  static http_header hdrs[] = {
       {"header name", "value"},     // Пробел в имени заголовка недопустим (RFC 7230, Section 3.2)
       {"header@name", "value"},     // Специальный символ '@' в имени заголовка недопустим
       {"content-length", "-1"},     // Отрицательное значение для content-length недопустимо

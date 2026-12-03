@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "hidi/http_body_bytes.hpp"
+#include "hidi/http_body.hpp"
 #include "hidi/http_headers.hpp"
 #include "hidi/utils/fn_ref.hpp"
 #include "hidi/utils/memory_queue.hpp"
@@ -75,12 +75,10 @@ std::string_view e2str(scheme_e e) noexcept;
 // выставляет UNKNOWN при незнакомом значении (т.к. кастомные схемы это норма)
 bool efromstr(std::string_view, scheme_e&) noexcept;
 
-using http_headers_t = header_vector;
-
 struct http_response {
   int status = 0;
-  http_headers_t headers;
-  http_body_bytes body;
+  headers_vector headers;
+  http_body body;
 
   std::string_view body_strview() const noexcept {
     return {(const char*)body.data(), body.size()};
@@ -101,8 +99,8 @@ struct http_request {
   http_method_e method = http_method_e::GET;
   // 'scheme' is for server, clients will ignore it and use their scheme instead
   scheme_e scheme = scheme_e::HTTP;
-  http_body_bytes body = {};
-  http_headers_t headers;
+  headers_vector headers;
+  http_body body = {};
 
   std::string_view body_strview() const noexcept {
     return {(const char*)body.data(), body.size()};
@@ -160,26 +158,26 @@ using streaming_body_t = dd::channel<chunk>;
 struct request_context;
 
 // `trailers` may be settted to sent trailers section
-using stream_body_maker_t = heap_move_only_fn<streaming_body_t(http_headers_t& trailers, request_context)>;
+using stream_body_maker_t = heap_move_only_fn<streaming_body_t(headers_vector& trailers, request_context)>;
 
 // helper, mostly for implementation
 // `args` will be just stored in returned object
 inline stream_body_maker_t streaming_body_without_trailers(streaming_body_t streambody, auto... args) {
   return [x = std::move(streambody), ... pack = std::move(args)](
-             http_headers_t& /*trailers*/, request_context&&) mutable -> streaming_body_t {
+             headers_vector& /*trailers*/, request_context&&) mutable -> streaming_body_t {
     return std::move(x);
   };
 }
 
-stream_body_maker_t streaming_body_with_trailers(streaming_body_t body, http_headers_t trailers);
+stream_body_maker_t streaming_body_with_trailers(streaming_body_t body, headers_vector trailers);
 
 }  // namespace hidi
 
 namespace std {
 
 template <>
-struct formatter<::hidi::http_header_t> : formatter<std::string_view> {
-  auto format(const ::hidi::http_header_t& hdr, auto& ctx) const -> decltype(ctx.out()) {
+struct formatter<::hidi::http_header> : formatter<std::string_view> {
+  auto format(const ::hidi::http_header& hdr, auto& ctx) const -> decltype(ctx.out()) {
     return std::format_to(ctx.out(), "{}: {}", hdr.name(), hdr.value());
   }
 };

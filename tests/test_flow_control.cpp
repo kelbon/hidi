@@ -391,17 +391,17 @@ SERVER_TEST("client cancels response blocked on stream window") {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   co_await client.send_window_size_increment(0, 1 << 30);
-  co_await client.send_req(1, post_headers(addr), http_body_bytes(200'000, byte_t('a')));
+  co_await client.send_req(1, post_headers(addr), http_body(200'000, byte_t('a')));
   bool end_stream;
   size_t received = co_await receive_response_data(client, 1, SLOW_READER_WINDOW, byte_t('a'), end_stream);
   REQUIRE(received == SLOW_READER_WINDOW);
   co_await client.send_rst_stream(1, errc_e::CANCEL);
   co_await client.send_window_size_increment(1, 200'000);
-  co_await client.send_req(3, post_headers(addr), http_body_bytes(10, byte_t('b')));
+  co_await client.send_req(3, post_headers(addr), http_body(10, byte_t('b')));
   // первым же кадром должен прийти ответ на стрим 3, а не DATA отменённого стрима
   auto rsp = co_await client.receive_rsp();
   REQUIRE(rsp.streamid == 3);
-  REQUIRE(rsp.body == http_body_bytes(10, byte_t('b')));
+  REQUIRE(rsp.body == http_body(10, byte_t('b')));
   co_await client.sync();
 }
 
@@ -420,8 +420,8 @@ SERVER_TEST("exhausted window of one stream does not block other streams") {
       {":authority", addr.address().to_string()},
   };
   // эхо сервер пытается отправить в окно клиента 200'000 байт
-  co_await client.send_req(1, hdrs, http_body_bytes(200'000, byte_t('a')));
-  co_await client.send_req(3, hdrs, http_body_bytes(10, byte_t('b')));
+  co_await client.send_req(1, hdrs, http_body(200'000, byte_t('a')));
+  co_await client.send_req(3, hdrs, http_body(10, byte_t('b')));
   for (;;) {
     h2test_frame f = co_await client.receive_frame(deadline_after(5s));
     if (f.hdr.streamid == 3 && f.hdr.type == frame_e::DATA && (f.hdr.flags & flags::END_STREAM))

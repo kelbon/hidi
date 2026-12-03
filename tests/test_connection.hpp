@@ -11,7 +11,7 @@
 
 #include "hidi/h2protocol.hpp"
 #include "hidi/utils/deadline.hpp"
-#include "hidi/http_body_bytes.hpp"
+#include "hidi/http_body.hpp"
 #include "hidi/asio/ssl_context.hpp"
 #include "hidi/asio/awaiters.hpp"
 #include "hidi/h2client.hpp"
@@ -34,7 +34,7 @@ server_ssl_context_ptr test_server_ssl_ctx();
 
 struct h2test_frame {
   frame_header hdr = {};
-  http_body_bytes data = {};
+  http_body data = {};
 
   // parses frame. First 9 bytes are header, all other - data
   static h2test_frame from_bytes(std::span<const byte_t> bytes) {
@@ -60,7 +60,7 @@ struct header {
   bool operator==(const header& h) const noexcept {
     return name == h.name && value == h.value;
   }
-  bool operator==(const http_header_t& h) const noexcept {
+  bool operator==(const http_header& h) const noexcept {
     return name == h.name() && value == h.value();
   }
 };
@@ -75,7 +75,7 @@ struct hdrs_and_data {
   uint32_t streamid = 0;    // streamid for both HEADERS and DATA frame
   bool end_stream = false;  // if END_STREAM flag was setted
   std::vector<header> headers = {};
-  http_body_bytes body = {};
+  http_body body = {};
   std::optional<std::vector<header>> trailers = std::nullopt;
 
   std::string_view find_hdr(std::string_view name) {
@@ -97,8 +97,8 @@ struct hdrs_and_data {
   }
 };
 
-inline http_body_bytes body_from_sv(std::string_view view) {
-  return http_body_bytes(std::span(view));
+inline http_body body_from_sv(std::string_view view) {
+  return http_body(std::span(view));
 }
 
 struct test_h2connection {
@@ -208,11 +208,11 @@ struct test_h2connection {
   dd::task<void> send_headers(stream_id_t streamid, std::vector<header> headers, bool endstream);
 
   // sends HEADERS frame and if `body` present - DATA frame. Sends END_STREAM only if `endstream` == true
-  dd::task<void> send_req(stream_id_t streamid, std::vector<header> headers, http_body_bytes body = {},
+  dd::task<void> send_req(stream_id_t streamid, std::vector<header> headers, http_body body = {},
                           bool endstream = true);
   // sends HEADERS frame and if `body` present - DATA frame. Sends END_STREAM only if `endstream` == true
   // ignores controlw flow rules, sends DATA always as one frame
-  dd::task<void> send_rsp(stream_id_t streamid, std::vector<header> headers, http_body_bytes body = {},
+  dd::task<void> send_rsp(stream_id_t streamid, std::vector<header> headers, http_body body = {},
                           bool endstream = true);
 
   // receives HEADERS frame and, if required, DATA frame.

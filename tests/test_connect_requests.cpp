@@ -39,7 +39,7 @@ struct bistream_test_server : h2server {
   dd::task<http_response> handle_request_stream(http_request req, memory_queue_ptr q,
                                                 request_context ctx) override {
     co_await ctx.send_interim_response(100);
-    http_headers_t headers = std::move(req.headers);
+    headers_vector headers = std::move(req.headers);
     headers.push_back({"ok", "accepted"});
     co_return ctx.stream_response(200, std::move(headers), stream_body(q, ctx));
   }
@@ -54,7 +54,7 @@ inline size_t requests_done = 0;
 
 static streaming_body_t do_request(http_response rsp, memory_queue_ptr q, request_context) {
   REQUIRE(rsp.status == 200);
-  REQUIRE(rsp.headers == http_headers_t{{"abc", "edf"}, {"ok", "accepted"}});
+  REQUIRE(rsp.headers == headers_vector{{"abc", "edf"}, {"ok", "accepted"}});
   std::string data = "hello world data word big liloaf";
 
   for (char& c : data)
@@ -153,7 +153,7 @@ static dd::generator<dd::task<http_response>> different_requests(h2client& clien
 
   co_yield client.send_streaming_request(r, body3(), deadline());
 
-  http_headers_t trailers{{"grpc-status", "OK"}};
+  headers_vector trailers{{"grpc-status", "OK"}};
 
   co_yield client.send_streaming_request(r, streaming_body_with_trailers(body0(), trailers), deadline());
 
@@ -249,7 +249,7 @@ struct answer_before_data_server : h2server {
   }
 
   // собирает тело запроса и отдаёт его обратно, в конце трейлеры (как gRPC)
-  static streaming_body_t echo_with_trailers(memory_queue_ptr q, http_headers_t& trailers) {
+  static streaming_body_t echo_with_trailers(memory_queue_ptr q, headers_vector& trailers) {
     bytes_t body;
     while (!q->last_chunk_received()) {
       bytes_t chunk = co_await q->next_chunk();
@@ -262,7 +262,7 @@ struct answer_before_data_server : h2server {
   dd::task<http_response> handle_request_stream(http_request req, memory_queue_ptr q,
                                                 request_context ctx) override {
     if (req.path == "/echo") {
-      co_return ctx.stream_response(200, {}, [q](http_headers_t& trailers, request_context) mutable {
+      co_return ctx.stream_response(200, {}, [q](headers_vector& trailers, request_context) mutable {
         return echo_with_trailers(std::move(q), trailers);
       });
     }
@@ -300,7 +300,7 @@ static streaming_body_t ten_chunks(std::string& sent) {
   }
 }
 
-static std::string_view as_string(const http_body_bytes& b) {
+static std::string_view as_string(const http_body& b) {
   return std::string_view((const char*)b.data(), b.size());
 }
 
@@ -309,7 +309,7 @@ static dd::task<void> answer_before_data_requests(h2client& client, bool& done) 
     done = true;
   };
   auto deadline = [] { return deadline_after(5s); };
-  http_headers_t rejected{{"reason", "rejected"}};
+  headers_vector rejected{{"reason", "rejected"}};
 
   // CONNECT (например websocket): отказ, туннель не создаётся
   http_request connect;
@@ -349,7 +349,7 @@ static dd::task<void> answer_before_data_requests(h2client& client, bool& done) 
   rsp = co_await client.send_streaming_request(streaming, ten_chunks(sent), deadline());
   REQUIRE_EQ(rsp.status, 200);
   REQUIRE(as_string(rsp.body) == sent);
-  REQUIRE(rsp.headers == http_headers_t{{"grpc-status", "0"}});
+  REQUIRE(rsp.headers == headers_vector{{"grpc-status", "0"}});
 
   // соединение живо: обычный запрос после всего
   http_request get;

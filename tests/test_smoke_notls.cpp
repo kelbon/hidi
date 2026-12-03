@@ -19,15 +19,15 @@ using namespace hidi;
 constexpr inline std::string_view STREAM_REQUEST_PATH = "/bcd";
 constexpr inline std::string_view REQUEST_PATH = "/abc";
 
-const inline http_headers_t EXPECTED_HEADERS{
-    http_header_t{"hash", "55555"},
-    http_header_t{"ok", "yes"},
-    http_header_t{"content-type", "mycontent/type"},
+const inline headers_vector EXPECTED_HEADERS{
+    http_header{"hash", "55555"},
+    http_header{"ok", "yes"},
+    http_header{"content-type", "mycontent/type"},
 };
 
-const inline http_headers_t EXPECTED_CONNECT_HEADERS{
-    http_header_t{":protocol", "websocket"},
-    http_header_t{"some-special-hdr", "chat, superchat"},
+const inline headers_vector EXPECTED_CONNECT_HEADERS{
+    http_header{":protocol", "websocket"},
+    http_header{"some-special-hdr", "chat, superchat"},
 };
 
 constexpr inline std::string_view EXPECTED_DATA = "hello world!";
@@ -42,7 +42,7 @@ GCC_WORKAROUND http_response answer_req(http_request req) {
   } else if (req.path == STREAM_REQUEST_PATH) {
     rsp.status = 200;
     // первым идёт content-type запроса (из HEADERS), дальше трейлеры
-    error_if(req.headers.empty() || req.headers.front() != http_header_t{"content-type", "text/plain"});
+    error_if(req.headers.empty() || req.headers.front() != http_header{"content-type", "text/plain"});
     error_if(!std::ranges::equal(req.headers | std::views::drop(1), EXPECTED_HEADERS));
     error_if(std::string(req.body_strview()) != EXPECTED_DATA);
     // echo
@@ -105,7 +105,7 @@ void check_streaming_response(const http_response& rsp) {
   error_if(rsp.body_strview() != EXPECTED_DATA);
 }
 
-streaming_body_t makebody(http_headers_t& trailers) {
+streaming_body_t makebody(headers_vector& trailers) {
   for (const char& c : EXPECTED_DATA)
     co_yield std::string_view(&c, 1);
   trailers = EXPECTED_HEADERS;
@@ -117,14 +117,14 @@ dd::task<http_response> make_test_stream_request(h2client& client) {
       .method = http_method_e::PUT,
   };
   req.headers.set_content_type("text/plain");
-  auto body = [](http_headers_t& trailers, request_context) { return makebody(trailers); };
+  auto body = [](headers_vector& trailers, request_context) { return makebody(trailers); };
   co_return co_await client.send_streaming_request(std::move(req), body, deadline_t::never());
 }
 
 streaming_body_t websocket_connect_test(http_response rsp, memory_queue_ptr q, request_context) {
   error_if(!rsp.body.empty());
   error_if(rsp.status != 200);
-  error_if(rsp.headers != http_headers_t{{"okay", "accepted"}});
+  error_if(rsp.headers != headers_vector{{"okay", "accepted"}});
 
   std::string data = "hello world!";
 

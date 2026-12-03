@@ -40,18 +40,18 @@ constexpr bool ascii_equal_ignore_case(std::string_view a, std::string_view b) n
 template <typename T>
 concept string_like = std::convertible_to<T, std::string_view>;
 
-struct http_header_t {
+struct http_header {
   std::string hname;
   std::string hvalue;
 
-  http_header_t() = default;
+  http_header() = default;
 
   template <string_like Name>
-  explicit http_header_t(Name&& sname) : hname(std::forward<Name>(sname)) {
+  explicit http_header(Name&& sname) : hname(std::forward<Name>(sname)) {
   }
 
   template <string_like Name, string_like Value>
-  http_header_t(Name&& sname, Value&& svalue)
+  http_header(Name&& sname, Value&& svalue)
       : hname(std::forward<Name>(sname)), hvalue(std::forward<Value>(svalue)) {
   }
 
@@ -62,20 +62,20 @@ struct http_header_t {
     return hvalue;
   }
 
-  bool operator==(const http_header_t&) const = default;
+  bool operator==(const http_header&) const = default;
 
-  friend void swap(http_header_t& a, http_header_t& b) noexcept {
+  friend void swap(http_header& a, http_header& b) noexcept {
     a.hname.swap(b.hname);
     a.hvalue.swap(b.hvalue);
   }
 };
 
-// std::vector<http_header_t>, но удалённые заголовки (clear, erase) не уничтожаются, а остаются запасом
+// std::vector<http_header>, но удалённые заголовки (clear, erase) не уничтожаются, а остаются запасом
 // имена хранятся в нижнем регистре
-struct header_vector {
+struct headers_vector {
  private:
   // h[0, n) - заголовки, h[n, h.size()) - запас
-  std::vector<http_header_t> h;
+  std::vector<http_header> h;
   size_t n = 0;
 
   static void do_assign(std::string& s, std::string&& v) {
@@ -96,13 +96,13 @@ struct header_vector {
   }
 
   template <typename N, typename V>
-  http_header_t& do_push_back(N&& name, V&& value) {
+  http_header& do_push_back(N&& name, V&& value) {
     if (n == h.size()) {
-      http_header_t& hdr = h.emplace_back(std::forward<N>(name), std::forward<V>(value));
+      http_header& hdr = h.emplace_back(std::forward<N>(name), std::forward<V>(value));
       ++n;
       return hdr;
     }
-    http_header_t& x = h[n];
+    http_header& x = h[n];
     ++n;
     do_assign(x.hname, std::forward<N>(name));
     do_assign(x.hvalue, std::forward<V>(value));
@@ -110,63 +110,63 @@ struct header_vector {
   }
 
  public:
-  using value_type = http_header_t;
-  using iterator = std::vector<http_header_t>::iterator;
-  using const_iterator = std::vector<http_header_t>::const_iterator;
+  using value_type = http_header;
+  using iterator = std::vector<http_header>::iterator;
+  using const_iterator = std::vector<http_header>::const_iterator;
 
-  header_vector() = default;
+  headers_vector() = default;
 
-  header_vector(std::initializer_list<http_header_t> l) : h(l), n(h.size()) {
-    for (http_header_t& x : h)
+  headers_vector(std::initializer_list<http_header> l) : h(l), n(h.size()) {
+    for (http_header& x : h)
       to_lowercase(x.hname);
   }
 
-  header_vector(const header_vector& other) : h(other.begin(), other.end()), n(other.n) {
+  headers_vector(const headers_vector& other) : h(other.begin(), other.end()), n(other.n) {
   }
 
-  header_vector& operator=(const header_vector& other) {
+  headers_vector& operator=(const headers_vector& other) {
     if (this == &other) [[unlikely]]
       return *this;
     clear();
-    for (const http_header_t& x : other)
+    for (const http_header& x : other)
       push_back_lowercase(x.name(), x.value());
     return *this;
   }
 
-  header_vector(header_vector&& other) noexcept : h(std::move(other.h)), n(std::exchange(other.n, 0)) {
+  headers_vector(headers_vector&& other) noexcept : h(std::move(other.h)), n(std::exchange(other.n, 0)) {
   }
 
-  header_vector& operator=(header_vector&& other) noexcept {
-    header_vector(std::move(other)).swap(*this);
+  headers_vector& operator=(headers_vector&& other) noexcept {
+    headers_vector(std::move(other)).swap(*this);
     return *this;
   }
 
-  void swap(header_vector& other) noexcept {
+  void swap(headers_vector& other) noexcept {
     h.swap(other.h);
     std::swap(n, other.n);
   }
 
-  friend void swap(header_vector& x, header_vector& y) noexcept {
+  friend void swap(headers_vector& x, headers_vector& y) noexcept {
     x.swap(y);
   }
 
   // имя приводится к нижнему регистру
   template <string_like N, string_like V>
-  http_header_t& push_back(N&& name, V&& value) {
-    http_header_t& x = do_push_back(std::forward<N>(name), std::forward<V>(value));
+  http_header& push_back(N&& name, V&& value) {
+    http_header& x = do_push_back(std::forward<N>(name), std::forward<V>(value));
     to_lowercase(x.hname);
     return x;
   }
 
-  // pre: `name` уже в нижнем регистре (например, проверено при разборе или взято из другого header_vector)
+  // pre: `name` уже в нижнем регистре (например, проверено при разборе или взято из другого headers_vector)
   template <string_like N, string_like V>
-  http_header_t& push_back_lowercase(N&& name, V&& value) {
+  http_header& push_back_lowercase(N&& name, V&& value) {
     assert(is_lowercase(std::string_view(name)));
     return do_push_back(std::forward<N>(name), std::forward<V>(value));
   }
 
   // имя приводится к нижнему регистру
-  void push_back(http_header_t x) {
+  void push_back(http_header x) {
     to_lowercase(x.hname);
     if (n == h.size())
       h.push_back(std::move(x));
@@ -209,7 +209,7 @@ struct header_vector {
 
   void clear_for_reuse() noexcept {
     n = 0;
-    for (http_header_t& x : h) {
+    for (http_header& x : h) {
       reuse_string(x.hname);
       reuse_string(x.hvalue);
     }
@@ -243,41 +243,41 @@ struct header_vector {
     return h.begin() + n;
   }
 
-  [[nodiscard]] http_header_t& operator[](size_t i) noexcept {
+  [[nodiscard]] http_header& operator[](size_t i) noexcept {
     assert(i < n);
     return h[i];
   }
-  [[nodiscard]] const http_header_t& operator[](size_t i) const noexcept {
+  [[nodiscard]] const http_header& operator[](size_t i) const noexcept {
     assert(i < n);
     return h[i];
   }
-  [[nodiscard]] http_header_t& front() noexcept {
+  [[nodiscard]] http_header& front() noexcept {
     assert(n);
     return h[0];
   }
-  [[nodiscard]] const http_header_t& front() const noexcept {
+  [[nodiscard]] const http_header& front() const noexcept {
     assert(n);
     return h[0];
   }
-  [[nodiscard]] http_header_t& back() noexcept {
+  [[nodiscard]] http_header& back() noexcept {
     assert(n);
     return h[n - 1];
   }
-  [[nodiscard]] const http_header_t& back() const noexcept {
+  [[nodiscard]] const http_header& back() const noexcept {
     assert(n);
     return h[n - 1];
   }
 
   [[nodiscard]] iterator find(std::string_view name) noexcept {
     return std::find_if(begin(), end(),
-                        [&](const http_header_t& x) { return ascii_equal_ignore_case(x.name(), name); });
+                        [&](const http_header& x) { return ascii_equal_ignore_case(x.name(), name); });
   }
   [[nodiscard]] const_iterator find(std::string_view name) const noexcept {
-    return const_cast<header_vector*>(this)->find(name);
+    return const_cast<headers_vector*>(this)->find(name);
   }
 
   template <string_like N, string_like V>
-  http_header_t& add_or_replace(N&& name, V&& value) {
+  http_header& add_or_replace(N&& name, V&& value) {
     std::string_view nm(name);
     iterator it = find(nm);
     if (it == end())
@@ -287,7 +287,7 @@ struct header_vector {
   }
 
   template <string_like V>
-  http_header_t& set_content_type(V&& value) {
+  http_header& set_content_type(V&& value) {
     return add_or_replace("content-type", std::forward<V>(value));
   }
 
@@ -297,10 +297,10 @@ struct header_vector {
     return it == end() ? nullptr : &it->hvalue;
   }
   [[nodiscard]] const std::string* find_content_type() const noexcept {
-    return const_cast<header_vector*>(this)->find_content_type();
+    return const_cast<headers_vector*>(this)->find_content_type();
   }
 
-  bool operator==(const header_vector& other) const noexcept {
+  bool operator==(const headers_vector& other) const noexcept {
     return std::equal(begin(), end(), other.begin(), other.end());
   }
 };

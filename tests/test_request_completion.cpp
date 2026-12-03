@@ -280,10 +280,10 @@ SERVER_TEST("client resets stream before request is assembled") {
   co_await client.sync();
   co_await client.send_rst_stream(1, errc_e::CANCEL);
 
-  co_await client.send_req(3, post, http_body_bytes(10, byte_t('b')));
+  co_await client.send_req(3, post, http_body(10, byte_t('b')));
   auto rsp = co_await client.receive_rsp();
   REQUIRE(rsp.streamid == 3);
-  REQUIRE(rsp.body == http_body_bytes(10, byte_t('b')));
+  REQUIRE(rsp.body == http_body(10, byte_t('b')));
   co_await client.sync();
 }
 
