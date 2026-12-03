@@ -25,7 +25,7 @@ struct mt_stats {
   std::atomic<bool> release = false;
 };
 
-// отвечает телом запроса. "/wait" отвечает только после mt_stats::release
+// отвечает телом запроса. "/wait" отвечает только после mt_stats::release или обрыва соединения
 struct mt_test_server : h2server {
   mt_stats* stats;
 
@@ -33,7 +33,7 @@ struct mt_test_server : h2server {
       : h2server(std::move(ssl), std::move(opts)), stats(s) {
   }
 
-  dd::task<http_response> handle_request(http_request req, request_context) override {
+  dd::task<http_response> handle_request(http_request req, request_context ctx) override {
     if (!ioctx().running_in_this_thread())
       ++stats->wrong_thread;
     {
@@ -42,7 +42,7 @@ struct mt_test_server : h2server {
     }
     if (req.path == "/wait") {
       ++stats->waiting;
-      while (!stats->release)
+      while (!stats->release && !ctx.canceled())
         co_await yield_on_ioctx(*&ioctx());
     }
     http_response rsp;
@@ -73,9 +73,9 @@ struct running_mt_server {
 
   // мягкая остановка: run завершится, когда активные запросы будут обработаны
   // Note: только один раз, повторный request_stop после конца run никогда бы не выполнился
-  void request_stop() {
+  void request_stop(deadline_t deadline = deadline_t::never()) {
     if (!std::exchange(stop_requested, true))
-      server.request_stop();
+      server.request_stop(deadline);
   }
 
   ~running_mt_server() {
@@ -188,6 +188,23 @@ dd::task<void> stop_during_requests(running_mt_server& srv, clients_t& clients, 
   co_await wait_until([&] { return srv.run_ended.load(); }, *&io);
 }
 
+// запросы не завершаются сами, run завершается по дедлайну request_stop, обрывая соединения
+dd::task<void> stop_with_deadline(running_mt_server& srv, clients_t& clients, asio::io_context& rawio) {
+  any_io_context io = make_asio_io_context(rawio);
+  std::vector<wait_result> results(clients.size());
+  for (size_t i = 0; i < clients.size(); ++i)
+    send_wait_request(*clients[i], results[i]);
+  co_await wait_until([&] { return srv.stats.waiting == clients.size(); }, *&io);
+
+  srv.request_stop(deadline_after(100ms));
+  co_await wait_until([&] { return srv.run_ended.load(); }, *&io);
+  REQUIRE(!srv.stats.release);
+
+  co_await wait_until([&] { return std::ranges::all_of(results, &wait_result::done); }, *&io);
+  for (wait_result& r : results)
+    REQUIRE(r.ex);  // ответа нет, соединение оборвано
+}
+
 }  // namespace
 
 // соединения раздаются серверам по кругу, поэтому при 2 соединениях на поток запросы обрабатываются на всех
@@ -223,6 +240,19 @@ TEST("mt server request_stop waits active requests") {
 
     std::lock_guard l(srv.stats.mtx);
     REQUIRE_EQ(srv.stats.threads.size(), threads);
+  });
+}
+
+TEST("mt server request_stop with deadline drops stuck requests") {
+  const size_t threads = GENERATE(1, 2, 4);
+  for_each_transport(_section, [&](bool tls) {
+    tcp_connection_options tcp;
+    running_mt_server srv(threads, tls ? test_server_ssl_ctx() : nullptr, tcp);
+    asio::io_context rawio;
+    clients_t clients = make_clients(threads, srv.addr, tls, tcp, rawio);
+
+    run_on_clients("mt server request_stop with deadline drops stuck requests", rawio,
+                   stop_with_deadline(srv, clients, rawio));
   });
 }
 
