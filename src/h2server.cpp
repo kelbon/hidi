@@ -77,11 +77,18 @@ struct h2server::impl {
   }
 
   explicit impl(any_io_context io, server_ssl_context_ptr ssl, h2server_options opts, h2server& owner)
-      : io(std::move(io)), ssl(std::move(ssl)), options(std::move(opts)), creator(&owner) {
+      : io(std::move(io)), ssl(std::move(ssl)), creator(&owner) {
     options.logctx.name = unique_name{};  // generate new (for different names for each server in h2server_mt)
     options.logctx.name.set_prefix(SERVER_PREFIX);
-    if (options.idle_timeout < std::chrono::milliseconds(1))
-      options.idle_timeout = std::chrono::milliseconds(1);
+    set_options(std::move(opts));
+  }
+
+  void set_options(h2server_options opts) {
+    assert(std::this_thread::get_id() == tid);
+    opts.logctx.name = options.logctx.name;  // имя сервера не меняется
+    if (opts.idle_timeout < std::chrono::milliseconds(1))
+      opts.idle_timeout = std::chrono::milliseconds(1);
+    options = std::move(opts);
   }
 
   internet_address listen(server_endpoint a) {
@@ -399,12 +406,12 @@ void h2server::run() {
   ioctx().run();
 }
 
-h2server_options& h2server::get_options() noexcept {
+const h2server_options& h2server::get_options() const noexcept {
   return m_impl->options;
 }
 
-const h2server_options& h2server::get_options() const noexcept {
-  return m_impl->options;
+void h2server::set_options(h2server_options opts) {
+  m_impl->set_options(std::move(opts));
 }
 
 // multi threaded server

@@ -172,14 +172,3 @@ inline stream_body_maker_t streaming_body_without_trailers(streaming_body_t stre
 stream_body_maker_t streaming_body_with_trailers(streaming_body_t body, headers_vector trailers);
 
 }  // namespace hidi
-
-namespace std {
-
-template <>
-struct formatter<::hidi::http_header> : formatter<std::string_view> {
-  auto format(const ::hidi::http_header& hdr, auto& ctx) const -> decltype(ctx.out()) {
-    return std::format_to(ctx.out(), "{}: {}", hdr.name(), hdr.value());
-  }
-};
-
-}  // namespace std

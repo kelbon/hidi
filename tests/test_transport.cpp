@@ -149,7 +149,9 @@ SERVER_TEST("silent TCP connection does not block accept") {
 
 // молчащее соединение закрывается по connection_timeout, в том числе посреди TLS handshake
 SERVER_TEST("silent TCP connection is dropped by connection timeout") {
-  server.get_options().connection_timeout = std::chrono::milliseconds(100);
+  h2server_options srvopts = server.get_options();
+  srvopts.connection_timeout = std::chrono::milliseconds(100);
+  server.set_options(std::move(srvopts));
   boost::asio::io_context rawio;
   boost::asio::ip::tcp::socket silent(rawio);
   silent.connect(addr);

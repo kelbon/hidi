@@ -419,11 +419,18 @@ h2client::~h2client() {
 }
 
 h2client::h2client(endpoint remote, client_ssl_context_ptr ssl, h2client_options opts, any_io_context io)
-    : m_ioctx(std::move(io)), m_remote(std::move(remote)), m_options(opts), m_ssl(std::move(ssl)) {
+    : m_ioctx(std::move(io)), m_remote(std::move(remote)), m_ssl(std::move(ssl)) {
   assert(m_ioctx);
+  m_options.logctx.name = opts.logctx.name;
   m_options.logctx.name.set_prefix(CLIENT_PREFIX);
-  m_options.max_receive_frame_size = std::min(FRAME_LEN_MAX, m_options.max_receive_frame_size);
+  set_options(std::move(opts));
   HTTP2_LOG_TRACE(logctx(), "h2client created");
+}
+
+void h2client::set_options(h2client_options opts) noexcept {
+  opts.logctx.name = m_options.logctx.name;  // имя клиента не меняется
+  opts.max_receive_frame_size = std::min(FRAME_LEN_MAX, opts.max_receive_frame_size);
+  m_options = std::move(opts);
 }
 
 noexport::waiter_of_connection::~waiter_of_connection() {

@@ -152,18 +152,12 @@ struct h2client {
   // if nullopt - returns to default
   void set_local(std::optional<internet_address>) noexcept;
 
-  void set_connection_timeout(duration_t dur) noexcept {
-    m_options.connection_timeout = dur;
-  }
   const h2client_options& get_options() const noexcept {
     return m_options;
   }
 
-  // pre: client is not connected / connecting
-  void set_options(h2client_options opts) noexcept {
-    assert(!connected() && !connecting());
-    m_options = std::move(opts);
-  }
+  // новые настройки применяются к будущим соединениям
+  void set_options(h2client_options opts) noexcept;
 
   ~h2client();
 

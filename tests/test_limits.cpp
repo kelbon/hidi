@@ -11,7 +11,9 @@ using namespace hidi;
 SERVER_TEST("server bytes limit") {
   constexpr size_t LIMIT = 1000;
   // set options before client connection
-  server.get_options().limit_requests_memory_usage_bytes = LIMIT;
+  h2server_options srvopts = server.get_options();
+  srvopts.limit_requests_memory_usage_bytes = LIMIT;
+  server.set_options(std::move(srvopts));
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
 
@@ -117,7 +119,9 @@ SERVER_TEST("server bytes limit") {
 }
 
 SERVER_TEST("server sessions limit") {
-  server.get_options().limit_clients_count = 0;
+  h2server_options srvopts = server.get_options();
+  srvopts.limit_clients_count = 0;
+  server.set_options(std::move(srvopts));
   SECTION("goaway") {
     auto client = co_await fake_client_connection(ioctx, addr);
     co_await client.send_client_magic();
@@ -129,7 +133,9 @@ SERVER_TEST("server sessions limit") {
     co_await client.wait_connection_dropped(deadline_after(1s));
   }
   SECTION("drop without handshake") {
-    server.get_options().drop_over_limit_silently = true;
+    srvopts = server.get_options();
+    srvopts.drop_over_limit_silently = true;
+    server.set_options(std::move(srvopts));
     any_connection_t c = co_await ioctx.create_connection_client({addr}, deadline_after(1s));
     io_error_code ec;
     co_await c.handshake(ec, /*is_client=*/true);
@@ -145,7 +151,9 @@ SERVER_TEST("server sessions limit") {
 // блок заголовков (HEADERS + CONTINUATION) учитывается в памяти сессии
 SERVER_TEST("server CONTINUATION limit") {
   constexpr size_t LIMIT = 1000;
-  server.get_options().limit_requests_memory_usage_bytes = LIMIT;
+  h2server_options srvopts = server.get_options();
+  srvopts.limit_requests_memory_usage_bytes = LIMIT;
+  server.set_options(std::move(srvopts));
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   constexpr size_t FIRST_CHUNK = 10;
@@ -207,7 +215,9 @@ CLIENT_TEST("client CONTINUATION limit") {
 // пустые CONTINUATION тоже занимают память сессии, иначе их поток бесконечен
 SERVER_TEST("server empty CONTINUATION flood") {
   constexpr size_t LIMIT = 1000;
-  server.get_options().limit_requests_memory_usage_bytes = LIMIT;
+  h2server_options srvopts = server.get_options();
+  srvopts.limit_requests_memory_usage_bytes = LIMIT;
+  server.set_options(std::move(srvopts));
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
 
@@ -224,7 +234,9 @@ SERVER_TEST("server empty CONTINUATION flood") {
 
 // отказ по max_concurrent_streams не должен ломать таблицу декодера сервера
 SERVER_TEST("refused stream keeps hpack state") {
-  server.get_options().max_concurrent_streams = 1;
+  h2server_options srvopts = server.get_options();
+  srvopts.max_concurrent_streams = 1;
+  server.set_options(std::move(srvopts));
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   std::vector<header> hdrs{

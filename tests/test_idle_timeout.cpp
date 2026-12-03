@@ -5,7 +5,9 @@ using namespace hidi;
 using namespace std::chrono_literals;
 
 SERVER_TEST("idle timeout") {
-  server.get_options().idle_timeout = 100ms;
+  h2server_options srvopts = server.get_options();
+  srvopts.idle_timeout = 100ms;
+  server.set_options(std::move(srvopts));
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
 
