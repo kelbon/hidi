@@ -190,10 +190,10 @@ struct h2client {
 
   dd::task<http_response> send_request_with_trailers(http_request request, http_headers_t trailers,
                                                      deadline_t deadline) {
-    stream_body_maker_t streambody = [body = std::move(request.body), t = std::move(trailers)](
+    stream_body_maker_t streambody = [data = std::move(request.body.data), t = std::move(trailers)](
                                          http_headers_t& trails,
                                          request_context) mutable -> streaming_body_t {
-      co_yield chunk(body.data, /*stable=*/true);
+      co_yield chunk(data, /*stable=*/true);
       trails = std::move(t);
     };
     return send_streaming_request(std::move(request), std::move(streambody), deadline);

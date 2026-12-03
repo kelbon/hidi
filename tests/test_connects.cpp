@@ -43,11 +43,13 @@ CLIENT_TEST("trailers") {
   req.method = hidi::http_method_e::GET;
   req.path = "/mypath";
   req.headers.push_back(http_header_t{"name", "value"});
+  req.body.content_type = "text/plain";
   http_headers_t trailers{{"trail1", "trail_value"}};
   client.send_request_with_trailers(req, trailers, 10s).start_and_detach();
 
   hdrs_and_data hd = co_await server.receive_req();
-  REQUIRE(hd.streamid = 1);
+  REQUIRE(hd.streamid == 1);
+  REQUIRE(hd.find_hdr("content-type") == "text/plain");
   REQUIRE(hd.body_strview() == bodydata);
   REQUIRE(std::find(hd.headers.begin(), hd.headers.end(), req.headers.front()) != hd.headers.end());
   REQUIRE(hd.trailers && hd.trailers->size() == 1 && hd.trailers->front() == trailers.front());
@@ -57,7 +59,7 @@ CLIENT_TEST("trailers") {
   client.send_request_with_trailers(req, trailers, 10s).start_and_detach();
 
   hd = co_await server.receive_req();
-  REQUIRE(hd.streamid = 3);
+  REQUIRE(hd.streamid == 3);
   REQUIRE(hd.body_strview() == "");
   REQUIRE(std::find(hd.headers.begin(), hd.headers.end(), req.headers.front()) != hd.headers.end());
   REQUIRE(hd.trailers && hd.trailers->size() == 1 && hd.trailers->front() == trailers.front());
