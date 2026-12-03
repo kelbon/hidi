@@ -66,15 +66,12 @@ struct test_server : h2server {
     return r.method == hidi::http_method_e::CONNECT;
   }
 
-  dd::task<std::pair<http_response, bistream_body_maker_t>> handle_request_stream(
-      http_request req, memory_queue_ptr q, request_context ctx) override {
+  dd::task<http_response> handle_request_stream(http_request req, memory_queue_ptr q,
+                                                request_context ctx) override {
     error_if(req.headers != EXPECTED_CONNECT_HEADERS);
     error_if(!req.body.data.empty());
     error_if(req.path != "/ada");
-    http_response rsp;
-    rsp.status = 200;
-    rsp.headers = {{"okay", "accepted"}};
-    co_return {std::move(rsp), std::bind_front(&handle_connect_request, q)};
+    co_return ctx.stream_response(200, {{"okay", "accepted"}}, handle_connect_request(q, ctx));
   }
 
   dd::task<http_response> handle_request(http_request req, request_context ctx) override {
