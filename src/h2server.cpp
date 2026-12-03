@@ -168,7 +168,7 @@ struct h2server::impl {
     if (!creator)
       co_return;
     if (sessionsgate.is_closed()) {
-      http2con->shutdown(reqerr_e::CANCELLED);
+      http2con->shutdown(reqerr_e::CANCELED);
       HTTP2_LOG(logctx(), INFO, "session completed, but server stopped (server session is not created)");
       co_return;
     }

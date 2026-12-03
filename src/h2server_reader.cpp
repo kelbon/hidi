@@ -164,7 +164,7 @@ dd::task<int> start_server_reader_for(h2server_session& session) try {
   co_return reqerr_e::PROTOCOL_ERR;
 } catch (goaway_exception& gae) {
   HTTP2_LOG(session.logctx(), ERROR, "goaway received, {}", gae.what());
-  co_return reqerr_e::CANCELLED;
+  co_return reqerr_e::CANCELED;
 } catch (std::exception& se) {
   HTTP2_LOG(session.logctx(), INFO, "unexpected exception in reader {}", se.what());
   co_return reqerr_e::UNKNOWN_ERR;

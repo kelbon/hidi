@@ -359,10 +359,10 @@ void h2connection::initiate_graceful_shutdown(stream_id_t laststreamid) noexcept
   for (auto b = responses.begin(); b != responses.end();) {
     auto n = std::next(b);
     if (b->streamid > laststreamid)
-      finish_request(*b, reqerr_e::SERVER_CANCELLED_REQUEST);
+      finish_request(*b, reqerr_e::SERVER_CANCELED_REQUEST);
     b = n;
   }
-  requests.clear_and_dispose([&](h2stream* r) { finish_request(*r, reqerr_e::SERVER_CANCELLED_REQUEST); });
+  requests.clear_and_dispose([&](h2stream* r) { finish_request(*r, reqerr_e::SERVER_CANCELED_REQUEST); });
 }
 
 void h2connection::forget(h2stream& node) noexcept {
@@ -396,7 +396,7 @@ void h2connection::finish_request(h2stream& node, int status, bool send_rst) noe
     // канал CONNECT читает данные из memory_queue и иначе ждал бы их вечно
     (*node.on_data_part_fn)({}, /*last chunk*/ true);
   }
-  if (send_rst && (status == reqerr_e::CANCELLED || status == reqerr_e::TIMEOUT)) {
+  if (send_rst && (status == reqerr_e::CANCELED || status == reqerr_e::TIMEOUT)) {
     // ignore possible bad alloc for coroutine
     send_rst_stream(this, node.streamid, errc_e::CANCEL).start_and_detach();
   }
@@ -406,7 +406,7 @@ void h2connection::finish_request(h2stream& node, int status, bool send_rst) noe
 void h2connection::finish_request_with_user_exception(h2stream& node, std::exception_ptr e) noexcept {
   if (node.task)
     node.task.promise().set_exception(std::move(e));
-  finish_request(node, reqerr_e::CANCELLED);
+  finish_request(node, reqerr_e::CANCELED);
 }
 
 void h2connection::cancel_request(h2stream& node) noexcept {
@@ -435,7 +435,7 @@ bool h2connection::rststream_client(rst_stream rstframe) {
   if (!node)
     return false;
   node->canceled_by_rststream = true;
-  finish_request(*node, reqerr_e::SERVER_CANCELLED_REQUEST);
+  finish_request(*node, reqerr_e::SERVER_CANCELED_REQUEST);
   return true;
 }
 

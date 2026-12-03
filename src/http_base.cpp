@@ -16,16 +16,16 @@ std::string_view e2str(reqerr_e::values_e e) noexcept {
   switch ((int)e) {
     case DONE:
       return "done";
-    case CANCELLED:
-      return "cancelled";
+    case CANCELED:
+      return "canceled";
     case TIMEOUT:
       return "timeout";
     case NETWORK_ERR:
       return "network_err";
     case PROTOCOL_ERR:
       return "protocol_err";
-    case SERVER_CANCELLED_REQUEST:
-      return "server_cancelled_request";
+    case SERVER_CANCELED_REQUEST:
+      return "server_canceled_request";
     case UNKNOWN_ERR:
       return "unknown_err";
     case reqerr_e::REQUEST_CREATED:

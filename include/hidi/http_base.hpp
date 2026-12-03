@@ -20,13 +20,13 @@ namespace hidi {
 
 struct reqerr_e {
   enum values_e : int {
-    DONE = 0,                       //
-    CANCELLED = -1,                 // e.g. handle.destroy() in HTTP/2
-    TIMEOUT = -3,                   //
-    NETWORK_ERR = -4,               //
-    PROTOCOL_ERR = -5,              // http protocol error
-    SERVER_CANCELLED_REQUEST = -6,  // for example rst_stream received
-    UNKNOWN_ERR = -7,               // something like bad alloc maybe
+    DONE = 0,                      //
+    CANCELED = -1,                 // e.g. handle.destroy() in HTTP/2
+    TIMEOUT = -3,                  //
+    NETWORK_ERR = -4,              //
+    PROTOCOL_ERR = -5,             // http protocol error
+    SERVER_CANCELED_REQUEST = -6,  // for example rst_stream received
+    UNKNOWN_ERR = -7,              // something like bad alloc maybe
   };
 
   // used for request nodes in server implementation

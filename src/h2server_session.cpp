@@ -111,7 +111,7 @@ static dd::task<int> send_response(stream_ptr node, h2server_session& session) {
     HTTP2_ASSUME_THREAD_UNCHANGED_END;
     assert(e.streamid == node->streamid);
     session.request_shutdown();
-    session.connection->shutdown(reqerr_e::SERVER_CANCELLED_REQUEST);
+    session.connection->shutdown(reqerr_e::SERVER_CANCELED_REQUEST);
     co_return 0;
   } catch (stream_error& e) {
     // Note: catching stream error, so user can implement other protocol over HTTP/2 with additional
@@ -264,7 +264,7 @@ void h2server_session::on_session_done() noexcept {
   if (done)
     return;
   done = true;
-  connection->shutdown(reqerr_e::CANCELLED);
+  connection->shutdown(reqerr_e::CANCELED);
 }
 
 stream_ptr h2server_session::new_empty_stream_node(stream_id_t id) {
@@ -362,7 +362,7 @@ void h2server_session::finish_server_request(h2stream& n, bool send_rst) noexcep
     on_response_done();
   } else {
     bool orphan = !n.task;
-    connection->finish_request(n, reqerr_e::CANCELLED, send_rst);
+    connection->finish_request(n, reqerr_e::CANCELED, send_rst);
     if (orphan)
       on_response_done();
   }

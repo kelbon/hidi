@@ -126,7 +126,7 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
       assert(con && n);
       assert(!n->requests_hook.is_linked());
       if (con->is_dropped()) {
-        n->status = reqerr_e::CANCELLED;
+        n->status = reqerr_e::CANCELED;
         return true;
       }
       // if not linked, request was canceled already, status is not DONE
