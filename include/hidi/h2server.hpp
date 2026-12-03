@@ -99,7 +99,8 @@ struct h2server {
   // used to run server tasks
   any_io_context& ioctx();
 
-  void request_stop();
+  // starts `shutdown(deadline)`
+  void request_stop(deadline_t deadline = deadline_t::never());
 
   // similar to ioctx().run(), for common interface with h2server_mt
   void run();
@@ -169,8 +170,9 @@ struct h2server_mt {
   void run();
 
   // prevents new requests and sessions, when requests on active sessions are done `run` call will end
+  // сессии, не завершившиеся к `deadline`, обрываются
   // server may be stopped only once!
-  void request_stop();
+  void request_stop(deadline_t deadline = deadline_t::never());
 };
 
 }  // namespace hidi

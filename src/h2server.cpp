@@ -393,8 +393,8 @@ any_io_context& h2server::ioctx() {
   return m_impl->ioctx();
 }
 
-void h2server::request_stop() {
-  shutdown().start_and_detach();
+void h2server::request_stop(deadline_t deadline) {
+  shutdown(deadline).start_and_detach();
 }
 
 void h2server::run() {
@@ -485,8 +485,8 @@ void h2server_mt::run() {
   all_done.arrive_and_wait();
 }
 
-void h2server_mt::request_stop() {
-  auto do_request_stop = [](h2server_mt* self) mutable -> dd::task<void> {
+void h2server_mt::request_stop(deadline_t deadline) {
+  auto do_request_stop = [](h2server_mt* self, deadline_t deadline) mutable -> dd::task<void> {
     // run to listen thread to access to `running` only from one thread
     (void)co_await dd::jump_on(self->listen_server().server->ioctx());
     if (!self->running)
@@ -498,15 +498,15 @@ void h2server_mt::request_stop() {
       std::terminate();
     };
     // stop listen thread (0) first to avoid creating new sessions
-    auto stop1 = [](local_server_ctx& c) -> dd::task<void> {
+    auto stop1 = [](local_server_ctx& c, deadline_t deadline) -> dd::task<void> {
       (void)co_await dd::jump_on(c.server->ioctx());
-      co_await c.server->shutdown();
+      co_await c.server->shutdown(deadline);
       c.server->ioctx().end_task();  // allow stop .run
     };
     std::vector<dd::task<void>> tasks;
     for (size_t i = 1; i < self->servers.size(); ++i)
-      tasks.push_back(stop1(self->servers[i]));
-    co_await self->listen_server().server->shutdown();
+      tasks.push_back(stop1(self->servers[i], deadline));
+    co_await self->listen_server().server->shutdown(deadline);
     (void)co_await dd::when_all(std::move(tasks));
     (void)co_await dd::jump_on(self->listen_server().server->ioctx());
     self->stopping = false;
@@ -514,7 +514,7 @@ void h2server_mt::request_stop() {
     term.no_longer_needed();
   };
 
-  do_request_stop(this).start_and_detach();
+  do_request_stop(this, deadline).start_and_detach();
 }
 
 }  // namespace hidi
