@@ -56,7 +56,7 @@ namespace hidi {
 struct response_bro {
   static http_request torequest(http_response&& rsp) noexcept {
     http_request req;
-    req.body.data = std::move(rsp.body);
+    req.body = std::move(rsp.body);
     req.headers = std::move(rsp.headers);
     // must not contain ":status" or other pseudoheaders
     assert(std::find_if(req.headers.begin(), req.headers.end(),

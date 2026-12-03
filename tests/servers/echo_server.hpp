@@ -28,10 +28,8 @@ struct echo_server : h2server {
     co_await handle_special_headers(req, ctx.streamid());
     http_response rsp;
     rsp.status = 200;
-    if (!req.body.content_type.empty())
-      rsp.headers.push_back("content-type", req.body.content_type);
     rsp.headers.insert_range(rsp.headers.end(), req.headers);
-    rsp.body = std::move(req.body.data);
+    rsp.body = std::move(req.body);
     co_return rsp;
   }
 
@@ -54,7 +52,7 @@ struct echo_server : h2server {
               errc_e::PROTOCOL_ERROR, streamid,
               std::format("bad value of special header `{}`, value: `{}`", EXPECTED_BODY_HASH_HDR, v));
         }
-        size_t real = std::hash<std::string_view>{}(req.body.strview());
+        size_t real = std::hash<std::string_view>{}(req.body_strview());
         if (expected != real) {
           throw critical_stream_error(
               errc_e::PROTOCOL_ERROR, streamid,

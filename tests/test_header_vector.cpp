@@ -188,6 +188,39 @@ TEST("insert_range of pairs") {
   REQUIRE(h.back().hvalue.data() == p);
 }
 
+TEST("add_or_replace") {
+  header_vector h{{"accept", "*/*"}};
+  SECTION("adds missing, name lowercased") {
+    h.add_or_replace("Authorization", "Bearer a");
+    REQUIRE(h == header_vector{{"accept", "*/*"}, {"authorization", "Bearer a"}});
+  }
+  SECTION("replaces existing, name compared case-insensitively") {
+    h.push_back("authorization", std::string(long_value));
+    const char* p = h.back().hvalue.data();
+    h.add_or_replace("AUTHORIZATION", "Bearer b");
+    REQUIRE(h == header_vector{{"accept", "*/*"}, {"authorization", "Bearer b"}});
+    REQUIRE(h.back().hvalue.data() == p);  // значение записано в строку существующего хедера
+  }
+}
+
+TEST("content-type") {
+  header_vector h{{"accept", "*/*"}};
+  REQUIRE(h.find_content_type() == nullptr);
+  REQUIRE(std::as_const(h).find_content_type() == nullptr);
+
+  h.set_content_type("application/json");
+  REQUIRE(h.find_content_type() != nullptr);
+  REQUIRE_EQ(*h.find_content_type(), "application/json");
+
+  // второй раз заменяет, а не добавляет
+  h.set_content_type("text/plain");
+  REQUIRE_EQ(h.size(), 2);
+  REQUIRE_EQ(*std::as_const(h).find_content_type(), "text/plain");
+
+  *h.find_content_type() = "text/html";
+  REQUIRE(h == header_vector{{"accept", "*/*"}, {"content-type", "text/html"}});
+}
+
 TEST("find") {
   header_vector h{{"a", "1"}, {"content-type", "text/plain"}, {"a", "2"}};
   REQUIRE(h.find("a")->value() == "1");

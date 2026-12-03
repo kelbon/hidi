@@ -39,11 +39,11 @@ CLIENT_TEST("trailers") {
 
   http_request req;
   std::string bodydata = "hello world";
-  req.body.data.assign(bodydata.begin(), bodydata.end());
+  req.body.assign(bodydata.begin(), bodydata.end());
   req.method = hidi::http_method_e::GET;
   req.path = "/mypath";
   req.headers.push_back(http_header_t{"name", "value"});
-  req.body.content_type = "text/plain";
+  req.headers.set_content_type("text/plain");
   http_headers_t trailers{{"trail1", "trail_value"}};
   client.send_request_with_trailers(req, trailers, 10s).start_and_detach();
 

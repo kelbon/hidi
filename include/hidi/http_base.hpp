@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "hidi/http_body.hpp"
+#include "hidi/http_body_bytes.hpp"
 #include "hidi/http_headers.hpp"
 #include "hidi/utils/fn_ref.hpp"
 #include "hidi/utils/memory_queue.hpp"
@@ -101,24 +101,26 @@ struct http_request {
   http_method_e method = http_method_e::GET;
   // 'scheme' is for server, clients will ignore it and use their scheme instead
   scheme_e scheme = scheme_e::HTTP;
-  http_body body = {};
-  // additional headers, all must be lowercase for HTTP/2
+  http_body_bytes body = {};
   http_headers_t headers;
+
+  std::string_view body_strview() const noexcept {
+    return {(const char*)body.data(), body.size()};
+  }
 
   // creates response with *this headers/body reserved memory
   [[nodiscard]] http_response reuse_for_response() {
     headers.clear();
-    body.data.clear();
-    return http_response{.headers = std::move(headers), .body = std::move(body.data)};
+    body.clear();
+    return http_response{.headers = std::move(headers), .body = std::move(body)};
   }
 
   // resets all, but keeps reserved memory
   void reuse() noexcept {
     headers.clear_for_reuse();
-    body.data.clear();
+    body.clear();
     reuse_string(authority);
     reuse_string(path);
-    reuse_string(body.content_type);
     method = http_method_e::GET;
     scheme = scheme_e::HTTP;
   }

@@ -52,7 +52,7 @@ CLIENT_TEST("blocked request body resumes when window grows") {
   req.method = http_method_e::PUT;
   req.path = "/";
   req.authority = client.get_remote().to_string();
-  req.body.data.resize(WINDOW + EXTRA);
+  req.body.resize(WINDOW + EXTRA);
   auto h = client.send_request(std::move(req), deadline_after(10s)).start_and_detach(true);
   on_scope_exit {
     h.destroy();
@@ -447,7 +447,7 @@ CLIENT_TEST("request body larger than stream window does not block other request
   constexpr uint32_t WINDOW = INITIAL_WINDOW_SIZE_FOR_CONNECTION_OVERALL;
   constexpr size_t BODY = 200'000;
   http_request upload = make_client_request(client, http_method_e::PUT);
-  upload.body.data.resize(BODY);
+  upload.body.resize(BODY);
   auto h1 = client.send_request(std::move(upload), deadline_after(10s)).start_and_detach(true);
   auto h3 = client.send_request(make_client_request(client, http_method_e::GET), deadline_after(10s))
                 .start_and_detach(true);

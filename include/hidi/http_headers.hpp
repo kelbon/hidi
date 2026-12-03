@@ -19,9 +19,22 @@
 
 namespace hidi {
 
-[[nodiscard]] static constexpr bool is_lowercase(std::string_view s) noexcept {
+[[nodiscard]] constexpr bool is_lowercase(std::string_view s) noexcept {
   auto isuppercasechar = [](char c) { return c >= 'A' && c <= 'Z'; };
   return std::none_of(s.begin(), s.end(), isuppercasechar);
+}
+
+constexpr char ascii_tolower(char c) noexcept {
+  return c >= 'A' && c <= 'Z' ? char(c + ('a' - 'A')) : c;
+}
+
+constexpr bool ascii_equal_ignore_case(std::string_view a, std::string_view b) noexcept {
+  if (a.size() != b.size())
+    return false;
+  for (size_t i = 0; i < a.size(); ++i)
+    if (ascii_tolower(a[i]) != ascii_tolower(b[i]))
+      return false;
+  return true;
 }
 
 template <typename T>
@@ -255,8 +268,36 @@ struct header_vector {
     return h[n - 1];
   }
 
+  [[nodiscard]] iterator find(std::string_view name) noexcept {
+    return std::find_if(begin(), end(),
+                        [&](const http_header_t& x) { return ascii_equal_ignore_case(x.name(), name); });
+  }
   [[nodiscard]] const_iterator find(std::string_view name) const noexcept {
-    return std::find_if(begin(), end(), [&](const http_header_t& x) { return x.name() == name; });
+    return const_cast<header_vector*>(this)->find(name);
+  }
+
+  template <string_like N, string_like V>
+  http_header_t& add_or_replace(N&& name, V&& value) {
+    std::string_view nm(name);
+    iterator it = find(nm);
+    if (it == end())
+      return push_back(std::forward<N>(name), std::forward<V>(value));
+    do_assign(it->hvalue, std::forward<V>(value));
+    return *it;
+  }
+
+  template <string_like V>
+  http_header_t& set_content_type(V&& value) {
+    return add_or_replace("content-type", std::forward<V>(value));
+  }
+
+  // значение content-type или nullptr
+  [[nodiscard]] std::string* find_content_type() noexcept {
+    iterator it = find("content-type");
+    return it == end() ? nullptr : &it->hvalue;
+  }
+  [[nodiscard]] const std::string* find_content_type() const noexcept {
+    return const_cast<header_vector*>(this)->find_content_type();
   }
 
   bool operator==(const header_vector& other) const noexcept {

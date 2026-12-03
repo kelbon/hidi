@@ -47,7 +47,7 @@ struct mt_test_server : h2server {
     }
     http_response rsp;
     rsp.status = 200;
-    rsp.body = std::move(req.body.data);
+    rsp.body = std::move(req.body);
     co_return rsp;
   }
 };
@@ -102,7 +102,7 @@ clients_t make_clients(size_t count, internet_address addr, bool tls, tcp_connec
 
 http_request make_request(std::string path, std::string_view body = {}) {
   http_request req{.path = std::move(path), .method = http_method_e::POST};
-  req.body.data.assign(body.begin(), body.end());
+  req.body.assign(body.begin(), body.end());
   return req;
 }
 

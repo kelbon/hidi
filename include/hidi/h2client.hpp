@@ -190,7 +190,7 @@ struct h2client {
 
   dd::task<http_response> send_request_with_trailers(http_request request, http_headers_t trailers,
                                                      deadline_t deadline) {
-    stream_body_maker_t streambody = [data = std::move(request.body.data), t = std::move(trailers)](
+    stream_body_maker_t streambody = [data = std::move(request.body), t = std::move(trailers)](
                                          http_headers_t& trails,
                                          request_context) mutable -> streaming_body_t {
       co_yield chunk(data, /*stable=*/true);
@@ -203,7 +203,7 @@ struct h2client {
   // Channel may fill trailers if want to send them
   //
   // if client not connected yet, connects automatically
-  // precondition: 'request.body.data` is empty,
+  // precondition: `request.body` is empty,
   // makebody.has_value() == true
   // channel MUST NOT go to another thread
   dd::task<int> send_streaming_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request request,
@@ -213,7 +213,7 @@ struct h2client {
   // Channel may fill trailers if want to send them
   //
   // if client not connected yet, connects automatically
-  // precondition: 'request.body.data` is empty,
+  // precondition: `request.body` is empty,
   // makebody.has_value() == true
   // channel MUST NOT go to another thread
   dd::task<int> send_streaming_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
@@ -235,7 +235,7 @@ struct h2client {
 
   // used for both connect and extented connect (websockets),
   // `makestream` will be invoked once with response and memory queue from which user can receive data
-  // precondition: request.method == CONNECT && request.body.data.empty()
+  // precondition: request.method == CONNECT && request.body.empty()
   // returns status of first response, < 0 if connection request was failed
   // если сервер отказал ответом без тела (END_STREAM в HEADERS, статус не 2xx), `makestream` не вызывается и
   // возвращается этот статус

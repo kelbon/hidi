@@ -135,7 +135,7 @@ CLIENT_TEST("request canceled by destroy") {
   SECTION("sending body") {
     http_request req = make_request(client, http_method_e::PUT);
     // больше начального окна, писатель ждёт WINDOW_UPDATE
-    req.body.data.resize(2 * INITIAL_WINDOW_SIZE_FOR_CONNECTION_OVERALL);
+    req.body.resize(2 * INITIAL_WINDOW_SIZE_FOR_CONNECTION_OVERALL);
     handle_t h = client.send_request(std::move(req), deadline_after(10s)).start_and_detach(true);
     co_await receive_headers();
     size_t received = 0;
@@ -566,7 +566,7 @@ CLIENT_TEST("big body ends without empty DATA") {
   std::string expected(200'000, 'x');
   for (size_t i = 0; i < expected.size(); ++i)
     expected[i] = char('a' + i % 26);
-  req.body.data.assign(expected.begin(), expected.end());
+  req.body.assign(expected.begin(), expected.end());
   int status = 0;
   auto request = [&]() -> dd::task<void> {
     http_response rsp = co_await client.send_request(std::move(req), deadline_after(5s));
@@ -591,12 +591,12 @@ TEST("reuse_for_response gives request memory") {
   http_request req;
   req.headers = {{"user-agent", "a long enough user agent string"}, {"accept", "*/*"}};
   std::string_view body = "request body";
-  req.body.data.assign(body.begin(), body.end());
+  req.body.assign(body.begin(), body.end());
   // строка длиннее SSO: по адресу видно, что ответ пишет в память запроса
   const char* hdrs = req.headers.front().hvalue.data();
   size_t hdrs_cap = req.headers.capacity();
-  const byte_t* data = req.body.data.data();
-  size_t data_cap = req.body.data.capacity();
+  const byte_t* data = req.body.data();
+  size_t data_cap = req.body.capacity();
 
   http_response rsp = req.reuse_for_response();
   REQUIRE_EQ(rsp.status, 0);
