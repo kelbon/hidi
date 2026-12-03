@@ -315,7 +315,13 @@ static dd::task<void> answer_before_data_requests(h2client& client, bool& done) 
   http_request connect;
   connect.authority = "abcd";
   connect.method = hidi::http_method_e::CONNECT;
-  REQUIRE_EQ(co_await client.send_connect_request(connect, &never_called_tunnel, deadline()), 403);
+  try {
+    (void)co_await client.send_connect_request(connect, &never_called_tunnel, deadline());
+    REQUIRE(false);
+  } catch (connect_rejected& e) {
+    REQUIRE_EQ(e.status, 403);
+    REQUIRE(e.headers == rejected);
+  }
 
   // запрос с телом целиком: отказ без тела
   http_request put;

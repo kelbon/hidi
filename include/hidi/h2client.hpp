@@ -232,7 +232,7 @@ struct h2client {
   // precondition: request.method == CONNECT && request.body.empty()
   // returns status of first response, < 0 if connection request was failed
   // если сервер отказал ответом без тела (END_STREAM в HEADERS, статус не 2xx), `makestream` не вызывается и
-  // возвращается этот статус
+  // бросается connect_rejected со статусом и заголовками ответа
   // if client not connected yet, connects automatically
   // Note: deadline for tunnel creation, not for full tunnel lifetime
   dd::task<int> send_connect_request(
