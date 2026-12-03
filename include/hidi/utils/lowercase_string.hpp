@@ -94,9 +94,12 @@ struct lowercase_string {
 
   template <string_like S>
   void assign(S&& str) {
-    noexport::assign_string(s, std::forward<S>(str));
-    if constexpr (!std::same_as<std::remove_cvref_t<S>, lowercase_string>)
+    if constexpr (std::same_as<std::remove_cvref_t<S>, lowercase_string>) {
+      s = std::forward<S>(str).s;
+    } else {
+      noexport::assign_string(s, std::forward<S>(str));
       ascii_to_lowercase(s);
+    }
   }
 
   // pre: `str` уже в нижнем регистре
