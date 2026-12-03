@@ -1,5 +1,9 @@
 # hidi
 
+[![HTTP Arena H/2](https://img.shields.io/endpoint?url=https://http-arena.com/badge/hidi/h2.json)](https://http-arena.com/board/http2/#type=engine&tuned=0)
+
+[![build_and_test](https://github.com/kelbon/hidi/actions/workflows/build_and_tests.yml/badge.svg?branch=main&event=push)](https://github.com/kelbon/hidi/actions/workflows/build_and_tests.yml?query=branch%3Amain)
+
 Реализация HTTP/2 на C++20: клиент и сервер. Полностью соответствуют спецификации
 ([RFC 9113](https://www.rfc-editor.org/rfc/rfc9113)), проходят [h2spec](tests/test_h2spec.cpp)
 
@@ -21,7 +25,7 @@ target_link_libraries(myapp PRIVATE hidilib)
 
 ## Что поддержано
 
-- TLS (h2) и без TLS (h2c)
+- TLS и без TLS
 - стриминг тела запроса и ответа в обе стороны, трейлеры
 - CONNECT и extended CONNECT, в том числе websocket поверх HTTP/2 (но не сам websocket протокол, только возможность его подключить)
 - промежуточные ответы 1xx

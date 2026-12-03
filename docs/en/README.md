@@ -1,5 +1,9 @@
 # hidi
 
+[![HTTP Arena H/2](https://img.shields.io/endpoint?url=https://http-arena.com/badge/hidi/h2.json)](https://http-arena.com/board/http2/#type=engine&tuned=0)
+
+[![build_and_test](https://github.com/kelbon/hidi/actions/workflows/build_and_tests.yml/badge.svg?branch=main&event=push)](https://github.com/kelbon/hidi/actions/workflows/build_and_tests.yml?query=branch%3Amain)
+
 HTTP/2 implementation in C++20: client and server. Both fully conform to the specification
 ([RFC 9113](https://www.rfc-editor.org/rfc/rfc9113)) and pass [h2spec](../../tests/test_h2spec.cpp)
 
@@ -21,7 +25,7 @@ Nothing else needs to be downloaded or installed, everything required comes with
 
 ## What is supported
 
-- TLS (h2) and without TLS (h2c)
+- TLS and without TLS
 - streaming of request and response bodies in both directions, trailers
 - CONNECT and extended CONNECT, including websocket over HTTP/2 (not the websocket protocol itself, only the ability to plug it in)
 - 1xx interim responses

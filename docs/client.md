@@ -1,8 +1,71 @@
 # Клиент
 
-`hidi::h2client` держит одно соединение с сервером и сам его устанавливает при запросе, если не подключен
+`hidi::h2client` держит соединение с сервером и сам его устанавливает при запросе, если соединения ещё нет
 
-Подробно интерфейс описан в [h2client.hpp](../include/hidi/h2client.hpp)
+## Интерфейс
+
+Интерфейс [клиента](../include/hidi/h2client.hpp):
+
+```cpp
+struct h2client {
+  // `remote` - куда подключаться, соединение устанавливается автоматически при первом запросе
+  // если `ssl` == nullptr клиент без TLS
+  // `io` - цикл событий и фабрика соединений, обычно его не нужно менять
+  explicit h2client(endpoint remote = endpoint(asio::ip::address_v4::loopback()),
+                    client_ssl_context_ptr ssl = nullptr, h2client_options = {},
+                    any_io_context io = make_asio_io_context());
+
+  // отправляет запрос и собирает ответ целиком
+  // при ошибке бросает исключение (timeout_exception, network_exception и т.д.)
+  dd::task<http_response> send_request(http_request, deadline_t);
+  // то же, но после тела отправляет трейлеры
+  dd::task<http_response> send_request_with_trailers(http_request, headers_vector trailers, deadline_t);
+  // тело запроса отдаётся по частям из канала, канал может заполнить трейлеры
+  dd::task<http_response> send_streaming_request(http_request, stream_body_maker_t, deadline_t);
+
+  // те же запросы без сборки ответа: заголовки и куски тела передаются в колбеки по мере получения
+  // возвращает статус ответа или < 0 при ошибке (reqerr_e)
+  dd::task<int> send_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request, deadline_t);
+  // `ctx` позволяет наблюдать за запросом во время выполнения (статус, streamid, отмена)
+  dd::task<int> send_request(client_request_context& ctx, on_header_fn_ptr, on_data_part_fn_ptr,
+                             http_request, deadline_t);
+  dd::task<int> send_streaming_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request,
+                                       stream_body_maker_t, deadline_t);
+
+  // CONNECT и extended CONNECT (например websocket)
+  // `makestream` вызывается с ответом сервера и очередью входящих данных,
+  // данные из возвращённого канала отправляются серверу
+  // при отказе без тела бросает connect_rejected со статусом и заголовками
+  // Note: дедлайн ограничивает установку туннеля, а не время его жизни
+  dd::task<int> send_connect_request(
+      http_request,
+      move_only_fn<streaming_body_t(http_response, memory_queue_ptr, request_context)> makestream,
+      deadline_t = deadline_t::never());
+
+  // подключается заранее, не дожидаясь первого запроса
+  dd::task<bool> try_connect(deadline_t);
+  bool connected() const;
+
+  // дожидается завершения начатых запросов и закрывает соединение
+  // новые запросы отменяются до вызова restart()
+  dd::task<void> graceful_stop();
+  void restart() noexcept;
+  // отменяет все запросы и соединение
+  void cancel_all() noexcept;
+
+  // адрес применяется к следующему соединению
+  void set_remote(endpoint) noexcept;
+  const h2client_options& get_options() const noexcept;
+  // новые опции применяются к будущим соединениям
+  void set_options(h2client_options) noexcept;
+
+  size_t count_active_requests() const noexcept;
+  // сколько запросов сервер разрешает одновременно (SETTINGS_MAX_CONCURRENT_STREAMS)
+  size_t max_count_requests_allowed() const noexcept;
+  // возвращает переданный в конструкторе io
+  any_io_context& ioctx();
+};
+```
 
 ## Примеры
 
