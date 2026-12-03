@@ -62,7 +62,9 @@ SERVER_TEST("server encoder signals smaller table size") {
 // hpack_dyntab_size
 SERVER_TEST("server encoder table size is limited by own table size") {
   // не 4096, иначе size update не нужен вовсе
-  server.get_options().hpack_dyntab_size = 8192;
+  h2server_options srvopts = server.get_options();
+  srvopts.hpack_dyntab_size = 8192;
+  server.set_options(std::move(srvopts));
   auto client = co_await fake_client_connection(ioctx, addr);
   client.set_header_table_size(1 << 30);
   co_await emulate_client_connection(client);
@@ -126,7 +128,9 @@ SERVER_TEST("server encoder signals smallest table size after reduce and grow") 
 
 // кодировщик клиента увеличивает таблицу без size update сразу после ACK настроек сервера
 SERVER_TEST("server decoder accepts table grown without size update") {
-  server.get_options().hpack_dyntab_size = 64 * 1024;
+  h2server_options srvopts = server.get_options();
+  srvopts.hpack_dyntab_size = 64 * 1024;
+  server.set_options(std::move(srvopts));
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   hpack::dynamic_table_t& table = client.get_inner_connection()->encoder.dyntab;

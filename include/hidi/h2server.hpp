@@ -30,6 +30,9 @@ struct h2server {
 
   friend struct h2server_mt;
 
+  // terminate и блокирующее ожидание его завершения
+  void stop();
+
  public:
   // `ssl` == nullptr - без TLS. TLS сервер: h2server(make_ssl_context_for_server(cert, key))
   // `io` - цикл событий и фабрика соединений, обычно его не нужно менять
@@ -98,14 +101,12 @@ struct h2server {
 
   void request_stop();
 
-  // blocking wait until server stops. Must not be called from `handle_request`
-  // server may be stopped only once!
-  void stop();
   // similar to ioctx().run(), for common interface with h2server_mt
   void run();
 
-  h2server_options& get_options() noexcept;
   const h2server_options& get_options() const noexcept;
+  // новые опции применяются к будущим сессиям
+  void set_options(h2server_options);
 };
 
 // multithreaded version

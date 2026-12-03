@@ -15,33 +15,13 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include <concepts>
+
+#include "hidi/utils/lowercase_string.hpp"
 
 namespace hidi {
 
-[[nodiscard]] constexpr bool is_lowercase(std::string_view s) noexcept {
-  auto isuppercasechar = [](char c) { return c >= 'A' && c <= 'Z'; };
-  return std::none_of(s.begin(), s.end(), isuppercasechar);
-}
-
-constexpr char ascii_tolower(char c) noexcept {
-  return c >= 'A' && c <= 'Z' ? char(c + ('a' - 'A')) : c;
-}
-
-constexpr bool ascii_equal_ignore_case(std::string_view a, std::string_view b) noexcept {
-  if (a.size() != b.size())
-    return false;
-  for (size_t i = 0; i < a.size(); ++i)
-    if (ascii_tolower(a[i]) != ascii_tolower(b[i]))
-      return false;
-  return true;
-}
-
-template <typename T>
-concept string_like = std::convertible_to<T, std::string_view>;
-
 struct http_header {
-  std::string hname;
+  lowercase_string hname;
   std::string hvalue;
 
   http_header() = default;
@@ -53,6 +33,11 @@ struct http_header {
   template <string_like Name, string_like Value>
   http_header(Name&& sname, Value&& svalue)
       : hname(std::forward<Name>(sname)), hvalue(std::forward<Value>(svalue)) {
+  }
+
+  template <string_like Name, string_like Value>
+  http_header(assume_lowercase_t, Name&& sname, Value&& svalue)
+      : hname(assume_lowercase, std::forward<Name>(sname)), hvalue(std::forward<Value>(svalue)) {
   }
 
   std::string_view name() const noexcept {
@@ -71,41 +56,31 @@ struct http_header {
 };
 
 // std::vector<http_header>, но удалённые заголовки (clear, erase) не уничтожаются, а остаются запасом
-// имена хранятся в нижнем регистре
 struct headers_vector {
  private:
   // h[0, n) - заголовки, h[n, h.size()) - запас
   std::vector<http_header> h;
   size_t n = 0;
 
-  static void do_assign(std::string& s, std::string&& v) {
-    s = std::move(v);
-  }
-
-  template <typename S>
-  static void do_assign(std::string& s, S&& v) {
-    std::string_view str(v);
-    s.assign(str.begin(), str.end());
-  }
-
-  static void to_lowercase(std::string& s) noexcept {
-    auto is_upper = [](char c) { return c >= 'A' && c <= 'Z'; };
-    char* e = s.data() + s.size();
-    for (char* it = std::find_if(s.data(), e, is_upper); it != e; ++it)
-      *it += is_upper(*it) ? 'a' - 'A' : 0;
-  }
-
-  template <typename N, typename V>
+  template <bool Lowercase, typename N, typename V>
   http_header& do_push_back(N&& name, V&& value) {
     if (n == h.size()) {
-      http_header& hdr = h.emplace_back(std::forward<N>(name), std::forward<V>(value));
+      http_header& hdr = [&]() -> http_header& {
+        if constexpr (Lowercase)
+          return h.emplace_back(assume_lowercase, std::forward<N>(name), std::forward<V>(value));
+        else
+          return h.emplace_back(std::forward<N>(name), std::forward<V>(value));
+      }();
       ++n;
       return hdr;
     }
     http_header& x = h[n];
     ++n;
-    do_assign(x.hname, std::forward<N>(name));
-    do_assign(x.hvalue, std::forward<V>(value));
+    if constexpr (Lowercase)
+      x.hname.assign_lowercase(std::forward<N>(name));
+    else
+      x.hname.assign(std::forward<N>(name));
+    noexport::assign_string(x.hvalue, std::forward<V>(value));
     return x;
   }
 
@@ -117,8 +92,6 @@ struct headers_vector {
   headers_vector() = default;
 
   headers_vector(std::initializer_list<http_header> l) : h(l), n(h.size()) {
-    for (http_header& x : h)
-      to_lowercase(x.hname);
   }
 
   headers_vector(const headers_vector& other) : h(other.begin(), other.end()), n(other.n) {
@@ -129,7 +102,7 @@ struct headers_vector {
       return *this;
     clear();
     for (const http_header& x : other)
-      push_back_lowercase(x.name(), x.value());
+      push_back(x.hname, x.hvalue);
     return *this;
   }
 
@@ -150,24 +123,20 @@ struct headers_vector {
     x.swap(y);
   }
 
-  // имя приводится к нижнему регистру
   template <string_like N, string_like V>
   http_header& push_back(N&& name, V&& value) {
-    http_header& x = do_push_back(std::forward<N>(name), std::forward<V>(value));
-    to_lowercase(x.hname);
+    http_header& x = do_push_back</*Lowercase=*/false>(std::forward<N>(name), std::forward<V>(value));
     return x;
   }
 
-  // pre: `name` уже в нижнем регистре (например, проверено при разборе или взято из другого headers_vector)
+  // pre: `name` уже в нижнем регистре
   template <string_like N, string_like V>
   http_header& push_back_lowercase(N&& name, V&& value) {
     assert(is_lowercase(std::string_view(name)));
-    return do_push_back(std::forward<N>(name), std::forward<V>(value));
+    return do_push_back</*Lowercase=*/true>(std::forward<N>(name), std::forward<V>(value));
   }
 
-  // имя приводится к нижнему регистру
   void push_back(http_header x) {
-    to_lowercase(x.hname);
     if (n == h.size())
       h.push_back(std::move(x));
     else
@@ -210,7 +179,7 @@ struct headers_vector {
   void clear_for_reuse() noexcept {
     n = 0;
     for (http_header& x : h) {
-      reuse_string(x.hname);
+      x.hname.clear_for_reuse();
       reuse_string(x.hvalue);
     }
   }
@@ -227,7 +196,7 @@ struct headers_vector {
   }
 
   [[nodiscard]] size_t capacity() const noexcept {
-    return h.size();
+    return h.capacity();
   }
 
   [[nodiscard]] iterator begin() noexcept {
@@ -282,7 +251,7 @@ struct headers_vector {
     iterator it = find(nm);
     if (it == end())
       return push_back(std::forward<N>(name), std::forward<V>(value));
-    do_assign(it->hvalue, std::forward<V>(value));
+    noexport::assign_string(it->hvalue, std::forward<V>(value));
     return *it;
   }
 
@@ -306,3 +275,14 @@ struct headers_vector {
 };
 
 }  // namespace hidi
+
+namespace std {
+
+template <>
+struct formatter<::hidi::http_header> : formatter<std::string_view> {
+  auto format(const ::hidi::http_header& hdr, auto& ctx) const -> decltype(ctx.out()) {
+    return std::format_to(ctx.out(), "{}: {}", hdr.name(), hdr.value());
+  }
+};
+
+}  // namespace std

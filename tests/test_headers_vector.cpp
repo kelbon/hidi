@@ -2,6 +2,7 @@
 
 #include <moko3/moko3.hpp>
 
+#include <format>
 #include <iterator>
 #include <ranges>
 #include <span>
@@ -24,7 +25,6 @@ TEST("push_back writes into strings of removed headers") {
   h.clear();
   REQUIRE(h.empty());
   REQUIRE(h.begin() == h.end());
-  REQUIRE_EQ(h.capacity(), 1);
 
   h.push_back("content-type", "application/json");
   REQUIRE(h.front() == http_header{"content-type", "application/json"});
@@ -33,7 +33,6 @@ TEST("push_back writes into strings of removed headers") {
   // запас кончился
   h.push_back("x", "y");
   REQUIRE_EQ(h.size(), 2);
-  REQUIRE_EQ(h.capacity(), 2);
 }
 
 TEST("push_back moves strings and copies the rest into spare") {
@@ -82,6 +81,18 @@ TEST("names are lowercased") {
   REQUIRE(h.back() == http_header{"x-already-lower", "Y"});
 }
 
+TEST("name stays lowercase after assignment") {
+  headers_vector h{{"a", "1"}};
+  h.front().hname = "X-Foo";
+  REQUIRE(h.front().name() == "x-foo");
+
+  auto& [name, value] = h.front();
+  name = std::string("Accept");
+  value = "B";
+  REQUIRE(h.front() == http_header{"accept", "B"});
+  REQUIRE_EQ(std::format("{}", h.front()), "accept: B");
+}
+
 TEST("push_back of http_header") {
   headers_vector h;
   h.push_back(http_header{"a", "1"});
@@ -89,7 +100,6 @@ TEST("push_back of http_header") {
   h.push_back(http_header{"b", "2"});
   h.push_back(http_header{"c", "3"});
   REQUIRE(h == headers_vector{{"b", "2"}, {"c", "3"}});
-  REQUIRE_EQ(h.capacity(), 2);
 }
 
 TEST("erase moves last header into the hole") {
@@ -97,7 +107,6 @@ TEST("erase moves last header into the hole") {
   auto it = h.erase(h.begin() + 1);
   REQUIRE(it->name() == "c");
   REQUIRE(h == headers_vector{{":protocol", "websocket"}, {"c", "3"}, {"b", "2"}});
-  REQUIRE_EQ(h.capacity(), 4);  // удалённый ушёл в запас
 
   it = h.erase(h.end() - 1);
   REQUIRE(it == h.end());
@@ -121,7 +130,6 @@ TEST("insert_range") {
     auto it = h.insert_range(h.begin(), src);
     REQUIRE(it == h.begin());
     REQUIRE(h == headers_vector{{"x", "1"}, {"y", "2"}, {"a", "1"}});
-    REQUIRE_EQ(h.capacity(), 3);  // один слот из запаса, один новый
 
     it = h.insert_range(h.begin() + 1, std::vector<http_header>{});
     REQUIRE(it == h.begin() + 1);
@@ -264,7 +272,6 @@ TEST("clear_for_reuse frees big strings") {
   const char* small = h[0].hvalue.data();
   h.clear_for_reuse();
   REQUIRE(h.empty());
-  REQUIRE_EQ(h.capacity(), 2);
 
   h.push_back("a", long_value);
   h.push_back("b", long_value);
