@@ -472,25 +472,25 @@ void h2client::drop_connection(reqerr_e::values_e reason) noexcept {
   con->shutdown(reason);
 }
 
-dd::task<int> h2client::send_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
-                                     http_request request, deadline_t deadline) {
+dd::task<status_t> h2client::send_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
+                                          http_request request, deadline_t deadline) {
   // for CONNECT send_connect_request
   assert(request.method != http_method_e::CONNECT);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
   if (deadline.is_reached()) [[unlikely]]
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
     --m_requestsInProgress;
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   if (!con)
-    co_return reqerr_e::NETWORK_ERR;
+    co_return status_t(reqerr_e::NETWORK_ERR, /*processed=*/false);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
   assert(!request.path.empty());
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
   stream_id_t streamid = con->next_streamid();
@@ -509,27 +509,27 @@ dd::task<int> h2client::send_request(on_header_fn_ptr on_header, on_data_part_fn
 }
 
 // полностью дублирует send_request выше ради производительности, но выставляет 'ctx'
-dd::task<int> h2client::send_request(client_request_context& ctx, on_header_fn_ptr on_header,
-                                     on_data_part_fn_ptr on_data_part, http_request request,
-                                     deadline_t deadline) {
+dd::task<status_t> h2client::send_request(client_request_context& ctx, on_header_fn_ptr on_header,
+                                          on_data_part_fn_ptr on_data_part, http_request request,
+                                          deadline_t deadline) {
   // for CONNECT send_connect_request
   assert(request.method != http_method_e::CONNECT);
   assert(!ctx);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
   if (deadline.is_reached()) [[unlikely]]
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
     --m_requestsInProgress;
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   if (!con)
-    co_return reqerr_e::NETWORK_ERR;
+    co_return status_t(reqerr_e::NETWORK_ERR, /*processed=*/false);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
   assert(!request.path.empty());
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
   stream_id_t streamid = con->next_streamid();
@@ -551,28 +551,28 @@ dd::task<int> h2client::send_request(client_request_context& ctx, on_header_fn_p
   co_return co_await con->response_received(*node);
 }
 
-dd::task<int> h2client::send_streaming_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
-                                               http_request request, stream_body_maker_t makebody,
-                                               deadline_t deadline) {
+dd::task<status_t> h2client::send_streaming_request(on_header_fn_ptr on_header,
+                                                    on_data_part_fn_ptr on_data_part, http_request request,
+                                                    stream_body_maker_t makebody, deadline_t deadline) {
   assert(request.body.empty());
   assert(makebody);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
   if (deadline.is_reached()) [[unlikely]]
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
     --m_requestsInProgress;
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
 
   if (!con)
-    co_return reqerr_e::NETWORK_ERR;
+    co_return status_t(reqerr_e::NETWORK_ERR, /*processed=*/false);
 
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
 
   assert(!request.path.empty());
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
@@ -592,28 +592,6 @@ dd::task<int> h2client::send_streaming_request(on_header_fn_ptr on_header, on_da
   co_return co_await con->response_received(*node);
 }
 
-[[noreturn]] static void throw_bad_status(int status) {
-  assert(status < 0);
-  using enum reqerr_e::values_e;
-  switch (reqerr_e::values_e(status)) {
-    case DONE:
-      unreachable();
-    case TIMEOUT:
-      throw timeout_exception{};
-    case NETWORK_ERR:
-      throw network_exception{""};
-    case PROTOCOL_ERR:
-      throw protocol_error(errc_e::PROTOCOL_ERROR);
-    case CANCELED:
-      throw std::runtime_error("HTTP client: request was canceled");
-    case SERVER_CANCELED_REQUEST:
-      throw std::runtime_error("HTTP client: request was canceled by server");
-    default:
-    case UNKNOWN_ERR:
-      throw std::runtime_error("HTTP client unknown error happens");
-  }
-}
-
 dd::task<http_response> h2client::send_request(http_request request, deadline_t deadline) {
   http_response rsp;
   auto on_header = [&](std::string_view name, std::string_view value) {
@@ -622,9 +600,9 @@ dd::task<http_response> h2client::send_request(http_request request, deadline_t 
   auto on_data_part = [&](std::span<const byte_t> bytes, bool /*last_part*/) {
     rsp.body.insert(rsp.body.end(), bytes.begin(), bytes.end());
   };
-  rsp.status = co_await send_request(&on_header, &on_data_part, std::move(request), deadline);
-  if (rsp.status < 0)
-    throw_bad_status(rsp.status);
+  status_t status = co_await send_request(&on_header, &on_data_part, std::move(request), deadline);
+  status.rethrow_if_bad();
+  rsp.status = status.code;
 
   co_return rsp;
 }
@@ -639,15 +617,15 @@ dd::task<http_response> h2client::send_streaming_request(http_request request, s
   auto on_data_part = [&](std::span<const byte_t> bytes, bool /*last_part*/) {
     rsp.body.insert(rsp.body.end(), bytes.begin(), bytes.end());
   };
-  rsp.status = co_await send_streaming_request(&on_header, &on_data_part, std::move(request),
-                                               std::move(makebody), deadline);
-  if (rsp.status < 0)
-    throw_bad_status(rsp.status);
+  status_t status = co_await send_streaming_request(&on_header, &on_data_part, std::move(request),
+                                                    std::move(makebody), deadline);
+  status.rethrow_if_bad();
+  rsp.status = status.code;
 
   co_return rsp;
 }
 
-dd::task<int> h2client::send_connect_request(
+dd::task<status_t> h2client::send_connect_request(
     http_request request,
     move_only_fn<streaming_body_t(http_response, memory_queue_ptr, request_context)> makestream,
     deadline_t deadline) {
@@ -655,20 +633,20 @@ dd::task<int> h2client::send_connect_request(
   assert(request.body.empty());
   assert(makestream);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
   if (deadline.is_reached()) [[unlikely]]
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
     --m_requestsInProgress;
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
-    co_return reqerr_e::TIMEOUT;
+    co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   if (!con)
-    co_return reqerr_e::NETWORK_ERR;
+    co_return status_t(reqerr_e::NETWORK_ERR, /*processed=*/false);
   if (stop_requested()) [[unlikely]]
-    co_return reqerr_e::CANCELED;
+    co_return status_t(reqerr_e::CANCELED, /*processed=*/false);
   request.scheme = aa::invoke<is_https_m>(con->tcpcon) ? scheme_e::HTTPS : scheme_e::HTTP;
   stream_id_t streamid = con->next_streamid();
   HTTP2_LOG_TRACE(con->logctx, "sending CONNECT request, streamid: {}", streamid);
@@ -692,22 +670,21 @@ dd::task<int> h2client::send_connect_request(
     assert(false);
     std::terminate();
   };
-  int status = co_await con->response_received(*node);
-  if (status < 0)
-    throw_bad_status(status);
+  status_t status = co_await con->response_received(*node);
+  status.rethrow_if_bad();
   // дедлайн ограничивает установку туннеля, а не его жизнь
   if (node->timers_hook.is_linked())
     erase_byref(con->timers, *node);
   if (node->end_stream_received) [[unlikely]] {
     // 2xx без туннеля считается отменой запроса сервером
-    if (status >= 200 && status < 300)
-      throw_bad_status(reqerr_e::SERVER_CANCELED_REQUEST);
+    if (status.code >= 200 && status.code < 300)
+      status_t(reqerr_e::SERVER_CANCELED_REQUEST).rethrow_if_bad();
     // Отказ (не 2xx, например 407 от прокси)
-    throw connect_rejected(status, std::move(rsp.headers));
+    throw connect_rejected(status.code, std::move(rsp.headers));
   }
 
   // server accepted connect request
-  rsp.status = status;
+  rsp.status = status.code;
 
   auto makechan = [rsp = std::move(rsp), mkstream = std::move(makestream)](headers_vector&,
                                                                            request_context ctx) mutable {
@@ -717,7 +694,7 @@ dd::task<int> h2client::send_connect_request(
 
   auto neterrcb = []() noexcept { /*noop*/ };
 
-  co_await dd::suspend_and_t([&](dd::task<int>::handle_type me) {
+  co_await dd::suspend_and_t([&](dd::task<status_t>::handle_type me) {
     node->task = me;
     // do not wait this stream, instead waiting RST_STREAM / END_STREAM flag
     (void)write_stream_data</*IS_CLIENT=*/true>(node, con, new writer_callbacks(neterrcb));

@@ -20,7 +20,7 @@ void trace_request_headers(const h2stream& node, bool fromclient, const log_cont
     s += std::format(":path: {}\n:authority: {}\n:method: {}\n:scheme: {}\n", req.path,
                      req.authority.empty() ? "<unset>" : req.authority, e2str(req.method), e2str(req.scheme));
   } else {
-    s += std::format(":status: {}\n", node.status);
+    s += std::format(":status: {}\n", node.status.code);
   }
   for (auto& h : req.headers)
     s += std::format("name: {}, value: {}\n", h.name(), h.value());
@@ -169,14 +169,14 @@ void h2stream::receive_response_headers(hpack::decoder& decoder, h2frame frame) 
   // 199 - last informational status. Informational responses are interim and cannot have trailer section
   // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.1-4
   // Note: ignores END_STREAM flag for interim responses, not marks it as error
-  if (status > 199) [[unlikely]]
+  if (status.code > 199) [[unlikely]]
     return receive_trailers_headers(decoder, frame);
   on_scope_exit {
     end_stream_received = frame.header.flags & flags::END_STREAM;
   };
   const byte_t* in = frame.data.data();
   const byte_t* e = in + frame.data.size();
-  status = decoder.decode_response_status(in, e);
+  status.code = int16_t(decoder.decode_response_status(in, e));
   // headers must be decoded to maintain HPACK dynamic table in correct state
   decode_headers_block_safe(decoder, connection->decoded_header, std::span(in, e),
                             [&](std::string_view name, std::string_view value) {
@@ -359,10 +359,12 @@ void h2connection::initiate_graceful_shutdown(stream_id_t laststreamid) noexcept
   for (auto b = responses.begin(); b != responses.end();) {
     auto n = std::next(b);
     if (b->streamid > laststreamid)
-      finish_request(*b, reqerr_e::SERVER_CANCELED_REQUEST);
+      finish_request(*b, status_t(reqerr_e::SERVER_CANCELED_REQUEST, /*processed=*/false));
     b = n;
   }
-  requests.clear_and_dispose([&](h2stream* r) { finish_request(*r, reqerr_e::SERVER_CANCELED_REQUEST); });
+  requests.clear_and_dispose([&](h2stream* r) {
+    finish_request(*r, status_t(reqerr_e::SERVER_CANCELED_REQUEST, /*processed=*/false));
+  });
 }
 
 void h2connection::forget(h2stream& node) noexcept {
@@ -378,16 +380,16 @@ void h2connection::forget(h2stream& node) noexcept {
   notify_blocked_writers();
 }
 
-void h2connection::finish_request(h2stream& node, int status, bool send_rst) noexcept {
+void h2connection::finish_request(h2stream& node, status_t status, bool send_rst) noexcept {
   forget(node);
   if (!node.task)
     return;
 
-  if (status <= 0) {
+  if (status.bad()) {
     HTTP2_LOG_TRACE(logctx, "stream {} finished, status: {}", node.streamid,
-                    e2str(reqerr_e::values_e(status)));
+                    e2str(reqerr_e::values_e(status.code)));
   } else {
-    HTTP2_LOG_TRACE(logctx, "stream {} finished, status: {}", node.streamid, status);
+    HTTP2_LOG_TRACE(logctx, "stream {} finished, status: {}", node.streamid, status.code);
   }
   node.status = status;
   stream_ptr p = &node;  // hold node
@@ -435,7 +437,11 @@ bool h2connection::rststream_client(rst_stream rstframe) {
   if (!node)
     return false;
   node->canceled_by_rststream = true;
-  finish_request(*node, reqerr_e::SERVER_CANCELED_REQUEST);
+  // REFUSED == не обрабатывался
+  // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.7-3.2
+  errc_e e = rstframe.error_code;
+  finish_request(*node,
+                 status_t(reqerr_e::SERVER_CANCELED_REQUEST, /*processed=*/e != errc_e::REFUSED_STREAM, e));
   return true;
 }
 
@@ -454,7 +460,9 @@ void h2connection::finish_all_with_reason(reqerr_e::values_e reason) {
                     e2str(reason));
   }
   auto forget_and_resume = [&](h2stream* node) { finish_request(*node, reason); };
-  reqs.clear_and_dispose(forget_and_resume);
+  // на клиенте неотправленные запросы получат processed = false, на сервере processed игнорируется
+  status_t unsent(reason, /*processed=*/false);
+  reqs.clear_and_dispose([&](h2stream* node) { finish_request(*node, unsent); });
   rsps.clear_and_dispose(forget_and_resume);
 }
 
@@ -802,8 +810,8 @@ void h2connection::client_receive_headers(h2frame frame) {
     return;
   }
   // ignore interim responses
-  if (node->is_connect_request() && !node->end_stream_received && !(node->status > 99 && node->status < 200))
-      [[unlikely]] {
+  if (node->is_connect_request() && !node->end_stream_received &&
+      !(node->status.code > 99 && node->status.code < 200)) [[unlikely]] {
     assert(node->task);
     std::exchange(node->task, nullptr).resume();
     return;

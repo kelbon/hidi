@@ -142,7 +142,7 @@ dd::task<void> make_test_websocket_request(h2client& client) {
   req.headers = EXPECTED_CONNECT_HEADERS;
   req.path = "/ada";
   req.method = http_method_e::CONNECT;
-  int status = co_await client.send_connect_request(std::move(req), &websocket_connect_test);
+  status_t status = co_await client.send_connect_request(std::move(req), &websocket_connect_test);
   error_if(status != 200);  // server accepted request
 }
 

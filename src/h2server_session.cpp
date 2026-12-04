@@ -79,7 +79,7 @@ h2server_session::~h2server_session() {
   HTTP2_LOG_TRACE(logctx(), "session ended");
 }
 
-static dd::task<int> send_response(stream_ptr node, h2server_session& session) {
+static dd::task<status_t> send_response(stream_ptr node, h2server_session& session) {
   assert(node);
   assert(node->status == reqerr_e::RESPONSE_IN_PROGRESS);
   HTTP2_LOG_TRACE(session.logctx(), "sending response for stream {}", node->streamid);
@@ -130,7 +130,7 @@ static dd::task<int> send_response(stream_ptr node, h2server_session& session) {
   }
   HTTP2_ASSUME_THREAD_UNCHANGED_END;
   assert(rsp.status > 0);
-  node->status = (int)rsp.status;
+  node->status.code = int16_t(rsp.status);
   node->req = response_bro::torequest(std::move(rsp));
 
   bool written = co_await session.response_written(*node);

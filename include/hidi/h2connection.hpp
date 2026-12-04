@@ -117,12 +117,13 @@ struct h2stream {
   // 'new_stream_node' fills req, deadline and initial stream window sizes
   http_request req;
   deadline_t deadline;
-  dd::task<int>::handle_type task;  // setted by 'await_suspend' (requester)
+  dd::task<status_t>::handle_type task;  // setted by 'await_suspend' (requester)
   h2connection_ptr connection = nullptr;
   // received response (filled by 'reader' in connection)
   on_header_fn_ptr on_header_fn;
   on_data_part_fn_ptr on_data_part_fn;
-  int status = reqerr_e::UNKNOWN_ERR;
+  // сервер игнорирует в `status` всё кроме code
+  status_t status = reqerr_e::UNKNOWN_ERR;
   bool canceled_by_rststream = false;
   // true if already was in `on_response_done`
   // used to prevent bistreams handled in `on_response_done` twice (they `ended` twice)
@@ -472,7 +473,7 @@ struct h2connection {
   // ALL streams must be finished by calling this function except when user
   // exception throwed from on_header/on_data_part callbacks
   // `send_rst` == false запрещает RST_STREAM при отмене / таймауте
-  void finish_request(h2stream& node, int status, bool send_rst = true) noexcept;
+  void finish_request(h2stream& node, status_t status, bool send_rst = true) noexcept;
 
   // used when user exception throwed from on_header/on_data_part callbacks
   // or if channel for streaming node throws
@@ -493,7 +494,7 @@ struct h2connection {
     // запрос ещё в очереди писателя, HEADERS не отправлены и для сервера стрим idle. RST_STREAM на idle стрим
     // - ошибка всего соединения https://www.rfc-editor.org/rfc/rfc9113.html#section-6.4-7
     bool sent = !node.requests_hook.is_linked();
-    finish_request(node, reqerr_e::TIMEOUT, sent);
+    finish_request(node, status_t(reqerr_e::TIMEOUT, /*processed=*/sent), sent);
   }
 
   void finish_all_with_reason(reqerr_e::values_e reason);
@@ -568,13 +569,13 @@ struct h2connection {
   struct response_awaiter {
     h2connection* con = nullptr;
     h2stream* n = nullptr;
-    dd::task<int>::handle_type self = nullptr;
+    dd::task<status_t>::handle_type self = nullptr;
 
     static bool await_ready() noexcept {
       return false;
     }
 
-    std::coroutine_handle<> await_suspend(dd::task<int>::handle_type h) noexcept {
+    std::coroutine_handle<> await_suspend(dd::task<status_t>::handle_type h) noexcept {
       self = h;
       n->task = h;
       if (con->writer.handle)  // if writer waits job now
@@ -582,7 +583,7 @@ struct h2connection {
       return std::noop_coroutine();
     }
 
-    [[nodiscard]] int await_resume() const {
+    [[nodiscard]] status_t await_resume() const {
       // исключение из колбеков пользователя (finish_request_with_user_exception)
       if (self.promise().has_exception()) [[unlikely]]
         std::rethrow_exception(self.promise().take_exception());
