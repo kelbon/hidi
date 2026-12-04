@@ -209,7 +209,12 @@ CLIENT_TEST("client CONTINUATION limit") {
   };
   co_await server.send_raw_hdr(1, server.encode_headers(hdrs), /*end_stream=*/true, /*split=*/true);
   co_await wait_until([&] { return handle.done(); }, ioctx);
-  REQUIRE_THROWS(handle.promise().result_or_rethrow());
+  try {
+    (void)handle.promise().result_or_rethrow();
+    FAIL();
+  } catch (protocol_error& e) {
+    REQUIRE(e.processed);
+  }
 }
 
 // пустые CONTINUATION тоже занимают память сессии, иначе их поток бесконечен

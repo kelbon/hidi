@@ -129,8 +129,10 @@ CLIENT_TEST("second GOAWAY cancels streams above last_streamid") {
   bool canceled = false;
   try {
     (void)handle_b.promise().result_or_rethrow();
-  } catch (...) {
+  } catch (stream_canceled& e) {
     canceled = true;
+    // id > last_streamid: сервер не обрабатывал запрос
+    REQUIRE(!e.processed);
   }
   REQUIRE(canceled);
 }

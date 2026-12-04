@@ -320,6 +320,7 @@ static dd::task<void> answer_before_data_requests(h2client& client, bool& done) 
     REQUIRE(false);
   } catch (connect_rejected& e) {
     REQUIRE_EQ(e.status, 403);
+    REQUIRE(e.processed);
     REQUIRE(e.headers == rejected);
   }
 

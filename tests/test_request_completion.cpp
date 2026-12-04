@@ -19,13 +19,13 @@ using request_handle_t = decltype(std::declval<h2client&>()
                                       .send_request(std::declval<http_request>(), deadline_t::never())
                                       .start_and_detach(true));
 
-// запрос завершился исключением `E`
-template <typename E = std::exception>
-static bool failed_with(request_handle_t h) {
+// запрос завершился исключением `E` с признаком `processed`
+template <typename E>
+static bool failed_with(request_handle_t h, bool processed) {
   try {
     (void)h.promise().result_or_rethrow();
-  } catch (E&) {
-    return true;
+  } catch (E& e) {
+    return e.processed == processed;
   } catch (...) {
   }
   return false;
@@ -75,7 +75,7 @@ CLIENT_TEST("request deadline while body waits for window") {
   while (received < INITIAL_WINDOW_SIZE_FOR_CONNECTION_OVERALL)
     received += (co_await server.receive_data(1)).hdr.length;
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(failed_with<timeout_exception>(h));
+  REQUIRE(failed_with<timeout_exception>(h, /*processed=*/true));
   co_await server.receive_rst_stream(1, errc_e::CANCEL);
 
   co_await server.send_window_size_increment(0, 1 << 20);
@@ -100,7 +100,7 @@ CLIENT_TEST("request deadline while response body is received") {
   co_await server.send_headers(1, ok, /*endstream=*/false);
   co_await server.send_data(1, "part", /*end_stream=*/false);
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(failed_with<timeout_exception>(h));
+  REQUIRE(failed_with<timeout_exception>(h, /*processed=*/true));
   co_await server.receive_rst_stream(1, errc_e::CANCEL);
 
   co_await server.send_data(1, "rest", /*end_stream=*/true);
@@ -168,7 +168,14 @@ CLIENT_TEST("server resets request") {
   REQUIRE((co_await server.receive_req()).streamid == 1);
   co_await server.send_rst_stream(1, code);
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(failed_with(h));
+  try {
+    (void)h.promise().result_or_rethrow();
+    REQUIRE(false);
+  } catch (stream_canceled& e) {
+    REQUIRE(e.reason == code);
+    // REFUSED_STREAM сервер отправляет до обработки запроса
+    REQUIRE(e.processed == (code != errc_e::REFUSED_STREAM));
+  }
   co_await next_request_works(client, server, 3, ioctx);
 }
 
@@ -185,7 +192,7 @@ CLIENT_TEST("server GOAWAY with error") {
   REQUIRE((co_await server.receive_req()).streamid == 1);
   co_await server.send_goaway(/*last_streamid=*/1, errc_e::INTERNAL_ERROR, "test");
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(failed_with(h));
+  REQUIRE(failed_with<stream_canceled>(h, /*processed=*/true));
   co_await wait_until([&] { return !client.connected(); }, ioctx);
 }
 
@@ -202,7 +209,7 @@ CLIENT_TEST("connection closed during request") {
   REQUIRE((co_await server.receive_req()).streamid == 1);
   server.close();
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(failed_with(h));
+  REQUIRE(failed_with<network_exception>(h, /*processed=*/true));
   co_await wait_until([&] { return !client.connected(); }, ioctx);
 }
 
@@ -224,7 +231,7 @@ CLIENT_TEST("unanswered ping drops connection") {
   REQUIRE((co_await server.receive_req()).streamid == 1);
   // дальше сервер ничего не читает и на PING не отвечает
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(failed_with(h));
+  REQUIRE(failed_with<timeout_exception>(h, /*processed=*/true));
   REQUIRE(!client.connected());
 }
 
@@ -250,9 +257,15 @@ CLIENT_TEST("request fails when server is unreachable") {
     h.destroy();
   };
   co_await wait_until([&] { return h.done(); }, ioctx);
-  REQUIRE(failed_with(h));
-  if (refused)
+  if (refused) {
+    REQUIRE(failed_with<network_exception>(h, /*processed=*/false));
     REQUIRE(!client.connected());
+  } else {
+    // без TLS запрос уходит в сокет сразу после preface, и сервер мог бы его прочитать.
+    // С TLS рукопожатие не завершается, и запрос не отправляется
+    bool tls = bool(ioctx.server_ssl);
+    REQUIRE(failed_with<timeout_exception>(h, /*processed=*/!tls));
+  }
 }
 
 static std::vector<header> get_headers(internet_address addr, std::string path) {
