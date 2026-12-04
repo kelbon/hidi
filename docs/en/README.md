@@ -1,6 +1,6 @@
 # hidi
 
-[![HTTP Arena H/2](https://img.shields.io/endpoint?url=https://http-arena.com/badge/hidi/h2.json)](https://http-arena.com/board/http2/#type=engine&tuned=0)
+[![HTTP Arena H/2](https://img.shields.io/endpoint?url=https://http-arena.com/badge/hidi/h2.json&labelColor=2e7d32&color=ffd700)](https://http-arena.com/board/http2/#type=engine&tuned=0)
 
 [![build_and_test](https://github.com/kelbon/hidi/actions/workflows/build_and_tests.yml/badge.svg?branch=main&event=push)](https://github.com/kelbon/hidi/actions/workflows/build_and_tests.yml?query=branch%3Amain)
 
