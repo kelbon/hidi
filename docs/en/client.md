@@ -24,20 +24,19 @@ struct h2client {
   dd::task<http_response> send_streaming_request(http_request, stream_body_maker_t, deadline_t);
 
   // the same requests without collecting the response: headers and body parts are passed to callbacks as they arrive
-  // returns the response status or < 0 on error (reqerr_e)
-  dd::task<int> send_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request, deadline_t);
+  dd::task<status_t> send_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request, deadline_t);
   // `ctx` allows observing the request while it runs (status, streamid, cancellation)
-  dd::task<int> send_request(client_request_context& ctx, on_header_fn_ptr, on_data_part_fn_ptr,
-                             http_request, deadline_t);
-  dd::task<int> send_streaming_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request,
-                                       stream_body_maker_t, deadline_t);
+  dd::task<status_t> send_request(client_request_context& ctx, on_header_fn_ptr, on_data_part_fn_ptr,
+                                  http_request, deadline_t);
+  dd::task<status_t> send_streaming_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request,
+                                            stream_body_maker_t, deadline_t);
 
   // CONNECT and extended CONNECT (for example websocket)
   // `makestream` is called with the server response and the queue of incoming data,
   // data from the returned channel is sent to the server
   // on a rejection without body throws connect_rejected with the status and headers
   // Note: the deadline limits the tunnel establishment, not its lifetime
-  dd::task<int> send_connect_request(
+  dd::task<status_t> send_connect_request(
       http_request,
       move_only_fn<streaming_body_t(http_response, memory_queue_ptr, request_context)> makestream,
       deadline_t = deadline_t::never());
@@ -126,7 +125,7 @@ dd::task<void> tunnel(hidi::h2client& client) {
     co_yield std::string_view("ping");
     auto answer = co_await q->next_chunk();
   };
-  int status = co_await client.send_connect_request(std::move(req), std::move(makestream));
+  hidi::status_t status = co_await client.send_connect_request(std::move(req), std::move(makestream));
 }
 ```
 

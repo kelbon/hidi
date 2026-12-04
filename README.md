@@ -25,7 +25,8 @@ target_link_libraries(myapp PRIVATE hidilib)
 
 ## Что поддержано
 
-- TLS и без TLS
+- HTTP/2 prior knowledge
+- TLS с постквантовым шифрованием по умолчанию
 - стриминг тела запроса и ответа в обе стороны, трейлеры
 - CONNECT и extended CONNECT, в том числе websocket поверх HTTP/2 (но не сам websocket протокол, только возможность его подключить)
 - промежуточные ответы 1xx

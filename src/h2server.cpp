@@ -86,6 +86,7 @@ struct h2server::impl {
   void set_options(h2server_options opts) {
     assert(std::this_thread::get_id() == tid);
     opts.logctx.name = options.logctx.name;  // имя сервера не меняется
+    opts.max_receive_frame_size = std::min(FRAME_LEN_MAX, opts.max_receive_frame_size);
     if (opts.idle_timeout < std::chrono::milliseconds(1))
       opts.idle_timeout = std::chrono::milliseconds(1);
     options = std::move(opts);
