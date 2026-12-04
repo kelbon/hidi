@@ -123,7 +123,7 @@ struct h2stream {
   on_header_fn_ptr on_header_fn;
   on_data_part_fn_ptr on_data_part_fn;
   // сервер игнорирует в `status` всё кроме code
-  status_t status = reqerr_e::UNKNOWN_ERR;
+  status_t status;
   bool canceled_by_rststream = false;
   // true if already was in `on_response_done`
   // used to prevent bistreams handled in `on_response_done` twice (they `ended` twice)

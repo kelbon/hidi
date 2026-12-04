@@ -6,7 +6,7 @@
 #include "hidi/h2connection.hpp"
 #include "hidi/h2connection_establishment.hpp"
 #include "hidi/h2connection_fwd.hpp"
-#include "hidi/h2errors.hpp"
+#include "hidi/errors.hpp"
 #include "hidi/h2protocol.hpp"
 
 #include <boost/intrusive/list_hook.hpp>

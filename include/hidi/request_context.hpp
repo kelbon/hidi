@@ -5,7 +5,7 @@
 
 #include "hidi/asio/aio_context.hpp"
 #include "hidi/h2connection_fwd.hpp"
-#include "hidi/h2errors.hpp"
+#include "hidi/errors.hpp"
 #include "hidi/http_base.hpp"
 #include "hidi/utils/any_io_context.hpp"
 #include "hidi/utils/memory_queue.hpp"

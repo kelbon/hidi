@@ -440,8 +440,8 @@ bool h2connection::rststream_client(rst_stream rstframe) {
   // REFUSED == не обрабатывался
   // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.7-3.2
   errc_e e = rstframe.error_code;
-  finish_request(*node,
-                 status_t(reqerr_e::SERVER_CANCELED_REQUEST, /*processed=*/e != errc_e::REFUSED_STREAM, e));
+  bool processed = e != errc_e::REFUSED_STREAM;
+  finish_request(*node, status_t(reqerr_e::SERVER_CANCELED_REQUEST, processed, e));
   return true;
 }
 
