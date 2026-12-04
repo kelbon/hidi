@@ -231,9 +231,10 @@ struct h2client {
   // `makestream` will be invoked once with response and memory queue from which user can receive data
   // precondition: request.method == CONNECT && request.body.empty()
   // returns status of first response, < 0 if connection request was failed
-  // если сервер отказал ответом без тела (END_STREAM в HEADERS, статус не 2xx), `makestream` не вызывается и
-  // бросается connect_rejected со статусом и заголовками ответа
-  // if client not connected yet, connects automatically
+  // Note: may both throw exception or return bad status_t
+  // if server rejects request, `makestream` not called
+  // and `connect_rejected` thrown (it contains status and headers of server answer)
+  // Note: if client not connected yet, connects automatically
   // Note: deadline for tunnel creation, not for full tunnel lifetime
   dd::task<status_t> send_connect_request(
       http_request request,

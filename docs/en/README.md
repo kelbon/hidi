@@ -25,7 +25,8 @@ Nothing else needs to be downloaded or installed, everything required comes with
 
 ## What is supported
 
-- TLS and without TLS
+- HTTP/2 prior knowledge
+- TLS with post-quantum encryption by default
 - streaming of request and response bodies in both directions, trailers
 - CONNECT and extended CONNECT, including websocket over HTTP/2 (not the websocket protocol itself, only the ability to plug it in)
 - 1xx interim responses
