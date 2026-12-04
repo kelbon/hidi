@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "hidi/h2errors.hpp"
+#include "hidi/errors.hpp"
 #include "hidi/http_body.hpp"
 #include "hidi/http_headers.hpp"
 #include "hidi/utils/fn_ref.hpp"
@@ -11,7 +11,6 @@
 
 #include <string_view>
 #include <vector>
-
 #include <format>
 #include <algorithm>
 
@@ -42,12 +41,14 @@ struct reqerr_e {
 std::string_view e2str(reqerr_e::values_e e) noexcept;
 
 struct status_t {
-  int16_t code;  // > 0 HTTP статус, < 0 reqerr_e
+  int16_t code = reqerr_e::UNKNOWN_ERR;  // > 0 HTTP статус, < 0 reqerr_e
   // false - сервер точно не обрабатывал запрос, повторить безопасно
   // true - мог обработать
-  bool processed;
+  bool processed = true;
   // errc_e из RST_STREAM сервера, иначе 0
-  uint8_t rstcode;
+  uint8_t rstcode = 0;
+
+  status_t() = default;
 
   // precondition: c влезает в int16_t
   constexpr status_t(int c) noexcept : status_t(c, /*processed=*/true) {
@@ -60,6 +61,9 @@ struct status_t {
     rstcode = uint8_t(rst <= errc_e::HTTP_1_1_REQUIRED ? rst : errc_e::INTERNAL_ERROR);
   }
 
+  [[nodiscard]] constexpr errc_e rst_code() const noexcept {
+    return errc_e(rstcode);
+  }
   [[nodiscard]] constexpr bool bad() const noexcept {
     return code < 0;
   }

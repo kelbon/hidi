@@ -4,7 +4,6 @@
 #include "hidi/http_base.hpp"
 
 #include "hidi/errors.hpp"
-#include "hidi/h2errors.hpp"
 #include "hidi/request_context.hpp"
 #include "hidi/utils/macro.hpp"
 
@@ -49,6 +48,12 @@ std::string status_t::message() const {
   return s;
 }
 
+template <typename E>
+static E add_processed(E&& x, const status_t& s) {
+  x.processed = s.processed;
+  return x;
+}
+
 void status_t::throw_bad(status_t s) {
   assert(s.bad());
   using enum reqerr_e::values_e;
@@ -56,13 +61,17 @@ void status_t::throw_bad(status_t s) {
     case DONE:
       unreachable();
     case TIMEOUT:
-      throw timeout_exception{};
+      throw add_processed(timeout_exception{}, s);
     case NETWORK_ERR:
-      throw network_exception(s.message());
+      throw add_processed(network_exception(s.message()), s);
     case PROTOCOL_ERR:
-      throw protocol_error(errc_e::PROTOCOL_ERROR, s.message());
+      throw add_processed(protocol_error(errc_e::PROTOCOL_ERROR, s.message()), s);
+    case CANCELED:
+    case SERVER_CANCELED_REQUEST:
+      throw add_processed(stream_canceled(s.rst_code()), s);
+    case UNKNOWN_ERR:
     default:
-      throw std::runtime_error(std::format("HTTP client: {}", s.message()));
+      throw add_processed(http_exception{}, s);
   }
 }
 

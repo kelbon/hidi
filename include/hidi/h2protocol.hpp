@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "hidi/h2errors.hpp"
+#include "hidi/errors.hpp"
 #include "hidi/logger.hpp"
 #include "hidi/utils/memory.hpp"
 #include "hidi/utils/unique_name.hpp"
@@ -86,6 +86,8 @@ constexpr inline flags_t PRIORITY = 0x20;     // HEADERS (deprecated)
 constexpr inline flags_t END_HEADERS = 0x04;  // HEADERS, PUSH_PROMISE
 
 }  // namespace flags
+
+static_assert(sizeof(stream_id_t) == 4 && sizeof(errc_e) == 4);
 
 struct frame_header {
   // does not include frame itself
