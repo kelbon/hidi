@@ -201,8 +201,15 @@ dd::task<void> stop_with_deadline(running_mt_server& srv, clients_t& clients, as
   REQUIRE(!srv.stats.release);
 
   co_await wait_until([&] { return std::ranges::all_of(results, &wait_result::done); }, *&io);
-  for (wait_result& r : results)
-    REQUIRE(r.ex);  // ответа нет, соединение оборвано
+  // ответа нет, соединение оборвано, а сервер успел начать обработку
+  for (wait_result& r : results) {
+    REQUIRE(r.ex);
+    try {
+      std::rethrow_exception(r.ex);
+    } catch (network_exception& e) {
+      REQUIRE(e.processed);
+    }
+  }
 }
 
 }  // namespace

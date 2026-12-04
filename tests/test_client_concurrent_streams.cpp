@@ -86,8 +86,10 @@ CLIENT_TEST("timeout of queued request sends nothing") {
   bool timeout = false;
   try {
     (void)queued.promise().result_or_rethrow();
-  } catch (timeout_exception&) {
+  } catch (timeout_exception& e) {
     timeout = true;
+    // запрос ждал слот и не отправлялся
+    REQUIRE(!e.processed);
   }
   REQUIRE(timeout);
   // RST_STREAM или HEADERS для стрима 3 завершат sync с ошибкой

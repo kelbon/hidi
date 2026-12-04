@@ -277,6 +277,7 @@ CLIENT_TEST("CONNECT rejected without body throws connect_rejected") {
     REQUIRE(false);
   } catch (connect_rejected& e) {
     REQUIRE_EQ(e.status, 407);
+    REQUIRE(e.processed);
     REQUIRE(e.headers == headers_vector{{"proxy-authenticate", "Basic"}});
   }
   // туннель не начинается, по завершённому стриму ничего не отправляется
@@ -343,8 +344,9 @@ CLIENT_TEST("malformed response headers is stream error") {
   bool stream_error_thrown = false;
   try {
     (void)h1.promise().result_or_rethrow();
-  } catch (stream_error&) {
+  } catch (stream_error& e) {
     stream_error_thrown = true;
+    REQUIRE(e.processed);
   }
   REQUIRE(stream_error_thrown);
   co_await server.receive_rst_stream(streamid, errc_e::CANCEL);
