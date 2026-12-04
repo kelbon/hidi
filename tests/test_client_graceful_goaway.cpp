@@ -190,7 +190,7 @@ CLIENT_TEST("after graceful_stop requests are canceled until restart") {
   req.authority = client.get_remote().to_string();
 
   co_await client.graceful_stop();
-  int status = co_await client.send_request(nullptr, nullptr, req, deadline_after(5s));
+  status_t status = co_await client.send_request(nullptr, nullptr, req, deadline_after(5s));
   REQUIRE(status == reqerr_e::CANCELED);
   REQUIRE(!client.connected() && !client.connecting());
   REQUIRE(!co_await client.try_connect(deadline_after(5s)));

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "hidi/h2errors.hpp"
 #include "hidi/http_body.hpp"
 #include "hidi/http_headers.hpp"
 #include "hidi/utils/fn_ref.hpp"
@@ -39,6 +40,47 @@ struct reqerr_e {
 };
 
 std::string_view e2str(reqerr_e::values_e e) noexcept;
+
+struct status_t {
+  int16_t code;  // > 0 HTTP статус, < 0 reqerr_e
+  // false - сервер точно не обрабатывал запрос, повторить безопасно
+  // true - мог обработать
+  bool processed;
+  // errc_e из RST_STREAM сервера, иначе 0
+  uint8_t rstcode;
+
+  // precondition: c влезает в int16_t
+  constexpr status_t(int c) noexcept : status_t(c, /*processed=*/true) {
+  }
+  constexpr status_t(int c, bool p) noexcept : code(int16_t(c)), processed(p), rstcode(0) {
+    assert(code == c);
+  }
+  constexpr status_t(int c, bool p, errc_e rst) noexcept : status_t(c, p) {
+    // https://www.rfc-editor.org/rfc/rfc9113.html#section-7
+    rstcode = uint8_t(rst <= errc_e::HTTP_1_1_REQUIRED ? rst : errc_e::INTERNAL_ERROR);
+  }
+
+  [[nodiscard]] constexpr bool bad() const noexcept {
+    return code < 0;
+  }
+  constexpr explicit operator bool() const noexcept {
+    return !bad();
+  }
+
+  [[nodiscard]] constexpr bool operator==(int status) const noexcept {
+    return code == status;
+  }
+
+  [[nodiscard]] std::string message() const;
+
+  void rethrow_if_bad() const {
+    if (bad()) [[unlikely]]
+      throw_bad(*this);
+  }
+
+ private:
+  [[noreturn]] static void throw_bad(status_t);
+};
 
 enum struct http_method_e : uint8_t {
   // написано для общей информации, библиотеке на это плевать

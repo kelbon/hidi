@@ -170,14 +170,14 @@ struct h2client {
   // того запроса, а не этого. Запрос не будет отправлен после своего дедлайна, но может завершиться
   // по таймауту позже него (не позже, чем завершится установка соединения)
   // precondition: request.method is not CONNECT ( for connect use send_connect_request)
-  dd::task<int> send_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part, http_request,
-                             deadline_t deadline);
+  dd::task<status_t> send_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part, http_request,
+                                  deadline_t deadline);
 
   // то же, но заполняет `ctx` на время выполнения запроса
   // precondition: контекст не используется другим запросом
   // `ctx` должен жить, пока выполняется запрос
-  dd::task<int> send_request(client_request_context& ctx, on_header_fn_ptr on_header,
-                             on_data_part_fn_ptr on_data_part, http_request, deadline_t deadline);
+  dd::task<status_t> send_request(client_request_context& ctx, on_header_fn_ptr on_header,
+                                  on_data_part_fn_ptr on_data_part, http_request, deadline_t deadline);
 
   // throws on errors
   dd::task<http_response> send_request(http_request, deadline_t);
@@ -200,8 +200,8 @@ struct h2client {
   // precondition: `request.body` is empty,
   // makebody.has_value() == true
   // channel MUST NOT go to another thread
-  dd::task<int> send_streaming_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request request,
-                                       stream_body_maker_t makebody, deadline_t);
+  dd::task<status_t> send_streaming_request(on_header_fn_ptr, on_data_part_fn_ptr, http_request request,
+                                            stream_body_maker_t makebody, deadline_t);
 
   // `makebody` will be called only once, but will be alive atleast until channel is done.
   // Channel may fill trailers if want to send them
@@ -210,9 +210,9 @@ struct h2client {
   // precondition: `request.body` is empty,
   // makebody.has_value() == true
   // channel MUST NOT go to another thread
-  dd::task<int> send_streaming_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
-                                       http_request request, streaming_body_t streambody,
-                                       deadline_t deadline) {
+  dd::task<status_t> send_streaming_request(on_header_fn_ptr on_header, on_data_part_fn_ptr on_data_part,
+                                            http_request request, streaming_body_t streambody,
+                                            deadline_t deadline) {
     return send_streaming_request(on_header, on_data_part, std::move(request),
                                   streaming_body_without_trailers(std::move(streambody)), deadline);
   }
@@ -235,7 +235,7 @@ struct h2client {
   // бросается connect_rejected со статусом и заголовками ответа
   // if client not connected yet, connects automatically
   // Note: deadline for tunnel creation, not for full tunnel lifetime
-  dd::task<int> send_connect_request(
+  dd::task<status_t> send_connect_request(
       http_request request,
       move_only_fn<streaming_body_t(http_response, memory_queue_ptr, request_context)> makestream,
       deadline_t = deadline_t::never());

@@ -3,6 +3,8 @@
 
 #include "hidi/http_base.hpp"
 
+#include "hidi/errors.hpp"
+#include "hidi/h2errors.hpp"
 #include "hidi/request_context.hpp"
 #include "hidi/utils/macro.hpp"
 
@@ -34,6 +36,34 @@ std::string_view e2str(reqerr_e::values_e e) noexcept {
       return "RESPONSE_IN_PROGRESS";
   }
   return "UNKNOWN_BAD_STATUS";
+}
+
+std::string status_t::message() const {
+  if (!bad())
+    return std::format("HTTP status {}", code);
+  std::string s(e2str(reqerr_e::values_e(code)));
+  if (rstcode != 0)
+    s += std::format(", RST_STREAM {}", e2str(errc_e(rstcode)));
+  if (!processed)
+    s += ", not processed";
+  return s;
+}
+
+void status_t::throw_bad(status_t s) {
+  assert(s.bad());
+  using enum reqerr_e::values_e;
+  switch (s.code) {
+    case DONE:
+      unreachable();
+    case TIMEOUT:
+      throw timeout_exception{};
+    case NETWORK_ERR:
+      throw network_exception(s.message());
+    case PROTOCOL_ERR:
+      throw protocol_error(errc_e::PROTOCOL_ERROR, s.message());
+    default:
+      throw std::runtime_error(std::format("HTTP client: {}", s.message()));
+  }
 }
 
 std::string_view e2str(http_method_e e) noexcept {

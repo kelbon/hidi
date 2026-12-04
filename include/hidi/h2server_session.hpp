@@ -132,7 +132,7 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
       // if not linked, request was canceled already, status is not DONE
       return !n->responses_hook.is_linked();
     }
-    std::coroutine_handle<> await_suspend(dd::task<int>::handle_type h) noexcept {
+    std::coroutine_handle<> await_suspend(dd::task<status_t>::handle_type h) noexcept {
       con->requests.push_back(*n);
       n->task = h;
       if (con->writer.handle)  // if writer waits job now
@@ -141,7 +141,7 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
       return std::noop_coroutine();
     }
     [[nodiscard]] bool await_resume() noexcept {
-      return n->status > 0;
+      return !n->status.bad();
     }
   };
 

@@ -103,8 +103,8 @@ static void generate_http2_headers_to(const h2stream& node, hpack::encoder& enco
       encoder.encode_with_cache(hdrs::authority, request.authority, out);
   } else {
     // server, required only :status
-    assert(node.status > 0);
-    encoder.encode_status(node.status, out);
+    assert(node.status.code > 0);
+    encoder.encode_status(node.status.code, out);
   }
 
   // custom headers

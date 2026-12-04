@@ -74,7 +74,7 @@ dd::task<void> run_one_request(h2client& c) {
   req.authority = "abcd";
   req.method = hidi::http_method_e::CONNECT;
   req.headers.push_back({"abc", "edf"});
-  int status = co_await c.send_connect_request(std::move(req), &do_request);
+  status_t status = co_await c.send_connect_request(std::move(req), &do_request);
   REQUIRE(status == 200);
   ++requests_done;
 }

@@ -60,7 +60,7 @@ dd::task<void> request_context::send_interim_response(int status, headers_vector
 
 int client_request_context::status() const noexcept {
   // до HEADERS в узле отрицательное значение (reqerr_e)
-  return node && node->status > 0 ? node->status : 0;
+  return node && node->status.code > 0 ? node->status.code : 0;
 }
 
 bool client_request_context::end_stream_received() const noexcept {

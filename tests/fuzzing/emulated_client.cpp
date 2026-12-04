@@ -93,7 +93,7 @@ dd::task<void> send_echo_request_connect(fuzzer& fuz, h2client& c, hreq req, boo
     req.request.authority = "some.api";
   }
   req.request.body = {};  // do_makestream ignores data and sent smth random generated
-  int x = co_await c.send_connect_request(req.request, do_makestream(fuz, req.request.headers));
+  status_t x = co_await c.send_connect_request(req.request, do_makestream(fuz, req.request.headers));
   REQUIRE(x == 200);
 } catch (std::exception& e) {
   REQUIRE(false);
