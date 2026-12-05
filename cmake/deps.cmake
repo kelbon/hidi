@@ -28,7 +28,7 @@ endif()
 CPMAddPackage(
   NAME KELCORO
   GIT_REPOSITORY https://github.com/kelbon/kelcoro
-  GIT_TAG v1.7.0
+  GIT_TAG v1.7.1
   OPTIONS "KELCORO_ENABLE_TESTING OFF"
 )
 
@@ -78,7 +78,7 @@ CPMAddPackage(
 CPMAddPackage(
   NAME CCOZY
   GITHUB_REPOSITORY kelbon/ccozy
-  GIT_TAG v0.8.2
+  GIT_TAG v0.9.0
 )
 
 if (HIDI_ENABLE_TESTING)
