@@ -16,7 +16,8 @@ if (HIDI_ENABLE_SANITIZERS)
   # enable sanitize flags globally, all targets require to be compiled with them
 
   # fno omit frame pointer to improve trace from sanitizers
-  add_compile_options(-fsanitize=address -fsanitize=undefined -fno-omit-frame-pointer)
+  # fno sanitize recover: found UB fails the test, not only logged
+  add_compile_options(-fsanitize=address -fsanitize=undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address -fsanitize=undefined)
 
 endif()

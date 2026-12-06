@@ -116,7 +116,7 @@ struct read_into_awaiter {
     reader.await_suspend(h);
   }
   void await_resume() noexcept {
-    if (got.data() != buf.data())
+    if (!got.empty() && got.data() != buf.data())
       std::memcpy(buf.data(), got.data(), got.size());
   }
 };
