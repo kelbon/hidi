@@ -45,6 +45,18 @@ struct wire {
   }
 };
 
+// дочитывает в `s` всё, что осталось в `w` после handshake. Это служебные записи без открытого текста:
+// OpenSSL в TLS 1.3 сразу после handshake отправляет клиенту NewSessionTicket, AWS-LC - нет
+void read_post_handshake(tls_session& s, wire& w) {
+  byte_t plain[1];
+  while (w.fed != w.bytes.size()) {
+    w.feed(s);
+    io_error_code ec;
+    REQUIRE_EQ(s.decrypt(plain, ec), 0);
+    REQUIRE(!ec);
+  }
+}
+
 // клиент и сервер в памяти после handshake
 struct session_pair {
   tls_session client{client_ctx()};
@@ -70,6 +82,8 @@ struct session_pair {
     }
     REQUIRE(client_done);
     REQUIRE(server_done);
+    read_post_handshake(client, to_client);
+    read_post_handshake(server, to_server);
     REQUIRE_EQ(to_server.fed, to_server.bytes.size());
     REQUIRE_EQ(to_client.fed, to_client.bytes.size());
     to_server = {};

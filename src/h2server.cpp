@@ -347,6 +347,8 @@ void h2server::stop() {
 #ifndef NDEBUG
   m_impl->tid = std::this_thread::get_id();  // change working thread
 #endif
+  if (!m_impl->sessionsgate.is_closed() && m_impl->sessions.empty() && m_impl->listeners.empty())
+    return;
   std::coroutine_handle h = m_impl->terminate().start_and_detach(/*stop_at_end=*/true);
 
   on_scope_exit {
