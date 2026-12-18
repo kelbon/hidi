@@ -4,6 +4,7 @@ project(hidi)
 
 option(HIDI_ENABLE_TESTING  "Set to ON to enable tests"      OFF)
 option(HIDI_USE_CPM "Set to ON to enable use CPM for get dependencies" ON)
+option(HIDI_BOOST_FROM_CPM "download Boost with CPM (makes sense only with HIDI_USE_CPM=ON)" ON)
 option(HIDI_ENABLE_SANITIZERS "build with sanitizers" OFF)
 # file for storing SSL keys, useful for debugging SSL connection via Wireshark. Disabled by default
 set(HIDI_DEBUG_SSL_KEYS_FILE "" CACHE FILEPATH "")
