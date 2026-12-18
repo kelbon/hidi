@@ -17,14 +17,6 @@ CPMAddPackage(
   SYSTEM OFF
 )
 
-# Boost.Context (зависимость Boost.Asio, hidi его не использует) на Windows собирается из ассемблера в
-# файлах .asm, как и AWS-LC (NASM). Расширение -> язык в CMake одно на весь проект, и последний включённый
-# язык ассемблера забирает .asm себе, ломая сборку другого (CMAKE_ASM_COMPILE_OBJECT not set).
-# Реализация на Windows fibers ассемблер не требует
-if (WIN32)
-  set(BOOST_CONTEXT_IMPLEMENTATION winfib CACHE STRING "Boost.Context implementation (fcontext, ucontext, winfib)")
-endif()
-
 CPMAddPackage(
   NAME KELCORO
   GIT_REPOSITORY https://github.com/kelbon/kelcoro
@@ -42,14 +34,23 @@ CPMAddPackage(
 # BEFORE hpack, so dependency with name 'Boost' will contain
 # both intrusive required for HPACK and other deps, required for HTTP/2
 # process and stacktrace required only for tests, so user-library may not download it
-set(BOOST_INCLUDE_LIBRARIES intrusive system smart_ptr asio process stacktrace)
-CPMAddPackage(
-  NAME BOOST
-  VERSION 1.87.0
-  URL https://github.com/boostorg/boost/releases/download/boost-1.87.0/boost-1.87.0-cmake.tar.xz
-  OPTIONS "BOOST_ENABLE_CMAKE ON"
-)
-unset(BOOST_INCLUDE_LIBRARIES)
+if(HIDI_BOOST_FROM_CPM)
+  # Boost.Context (зависимость Boost.Asio, hidi его не использует) на Windows собирается из ассемблера в
+  # файлах .asm, как и AWS-LC (NASM). Расширение -> язык в CMake одно на весь проект, и последний включённый
+  # язык ассемблера забирает .asm себе, ломая сборку другого (CMAKE_ASM_COMPILE_OBJECT not set).
+  # Реализация на Windows fibers ассемблер не требует
+  if (WIN32)
+    set(BOOST_CONTEXT_IMPLEMENTATION winfib CACHE STRING "Boost.Context implementation (fcontext, ucontext, winfib)")
+  endif()
+  set(BOOST_INCLUDE_LIBRARIES intrusive system smart_ptr asio process stacktrace)
+  CPMAddPackage(
+    NAME BOOST
+    VERSION 1.87.0
+    URL https://github.com/boostorg/boost/releases/download/boost-1.87.0/boost-1.87.0-cmake.tar.xz
+    OPTIONS "BOOST_ENABLE_CMAKE ON"
+  )
+  unset(BOOST_INCLUDE_LIBRARIES)
+endif()
 
 CPMAddPackage(
   NAME HPACK
