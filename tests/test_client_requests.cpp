@@ -248,6 +248,19 @@ CLIENT_TEST("request canceled while connection finishes requests") {
   co_await wait_until([&] { return !second; }, ioctx);
 }
 
+// подключиться не удалось, первый запрос завершается ошибкой и отменяет второй, который ещё ждёт соединения
+CLIENT_TEST("request canceled while waiting for connection") {
+  any_acceptor a = ioctx.create_acceptor(localhost(), /*reuse_address=*/true);
+  a.listen();
+  client.set_remote(endpoint(a.get_local_endpoint()));
+  a.close();  // подключение отклоняется
+
+  std::coroutine_handle<> second;
+  request_then_cancel(client, second).start_and_detach();
+  second = client.send_request(make_request(client), deadline_after(10s)).start_and_detach(true);
+  co_await wait_until([&] { return !second; }, ioctx);
+}
+
 // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.5
 // CONNECT содержит :method и :authority (адрес, куда серверу подключиться), без :scheme и :path
 CLIENT_TEST("CONNECT request contains :authority") {

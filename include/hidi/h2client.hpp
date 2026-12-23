@@ -89,7 +89,8 @@ struct h2client {
   h2connection_ptr m_connection;
 
   // while connection is not ready all new streams wait for it
-  bi::list<noexport::waiter_of_connection, bi::cache_last<true>> m_connectionWaiters;
+  bi::list<noexport::waiter_of_connection, bi::cache_last<true>, bi::constant_time_size<false>>
+      m_connectionWaiters;
   size_t m_requestsInProgress = 0;
   size_t m_isConnecting = 0;  // if connection started to establish, but not established yet
   // present when m_isConnecting > 0. Used to drop in-flight connection when

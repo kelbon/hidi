@@ -243,12 +243,15 @@ void h2server_session::request_terminate() noexcept {
   }
 
   // forget requests (including not finished)
-  auto doforget = [&](h2stream* n) {
-    stream_ptr p = n;  // prevent node destroy
-    finish_server_request(*n);
-  };
-  connection->responses.clear_and_dispose(doforget);
-  connection->requests.clear_and_dispose(doforget);
+  // на случай если обработчик одного стрима при отмене завершит другой
+  std::vector<stream_ptr> streams;
+  // все стримы из requests есть и в responses
+  for (h2stream& s : connection->responses)
+    streams.push_back(&s);
+  for (stream_ptr& s : streams) {
+    if (s->responses_hook.is_linked())
+      finish_server_request(*s);
+  }
 
   assert(connection->requests.empty() && connection->responses.empty() && connection->timers.empty());
   if (!has_unfinished_requests())
