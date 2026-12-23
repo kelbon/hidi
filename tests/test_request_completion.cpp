@@ -333,9 +333,10 @@ struct handler_server : h2server {
   using h2server::h2server;
   bool saw_cancel = false;
   bool fail = false;
+  dd::road leader_done;
 
   bool answer_before_data(const http_request& req) const noexcept override {
-    return req.path == "/stream" || req.path == "/echo";
+    return req.path == "/stream" || req.path == "/echo" || req.path == "/leader" || req.path == "/follower";
   }
   static streaming_body_t echo(memory_queue_ptr q) {
     while (!q->last_chunk_received()) {
@@ -347,8 +348,15 @@ struct handler_server : h2server {
                                                 request_context ctx) override {
     if (req.path == "/echo")
       co_return ctx.stream_response(200, {}, echo(std::move(q)));
+    if (req.path == "/follower") {
+      leader_done.close();
+      (void)co_await leader_done.wait_open();
+      co_return http_response{.status = 200};
+    }
     while (!q->last_chunk_received())
       (void)co_await q->next_chunk();
+    if (req.path == "/leader")
+      leader_done.open(dd::this_thread_executor);
     co_return http_response{.status = 200};
   }
   dd::task<http_response> handle_request(http_request req, request_context ctx) override {
@@ -417,6 +425,25 @@ static dd::task<void> reset_while_waiting_data_body(handler_server&, internet_ad
 TEST("client resets stream while server waits for its data") {
   run_custom_server_test(_section, "client resets stream while server waits for its data", h2server_options{},
                          &reset_while_waiting_data_body);
+}
+
+// при завершении сессии отмена одного стрима завершает обработчик другого
+static dd::task<void> terminate_linked_streams_body(handler_server& server, internet_address addr,
+                                                    test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+  // стримы попадают в одну корзину responses, при любом порядке обхода /follower не первый
+  co_await client.send_headers(1, get_headers(addr, "/leader"), /*endstream=*/false);
+  co_await client.send_headers(17, get_headers(addr, "/follower"), /*endstream=*/false);
+  co_await client.send_headers(33, get_headers(addr, "/leader"), /*endstream=*/false);
+  co_await client.sync();
+  co_await server.terminate();
+  REQUIRE(server.sessions_count() == 0);
+}
+
+TEST("terminate when streams wait for each other") {
+  run_custom_server_test(_section, "terminate when streams wait for each other", h2server_options{},
+                         &terminate_linked_streams_body);
 }
 
 // critical_stream_error завершает сессию вместе с остальными её стримами

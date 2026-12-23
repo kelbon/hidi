@@ -60,13 +60,16 @@ void h2client::notify_connection_waiters(h2connection_ptr result) noexcept {
   if (result)
     HTTP2_LOG_TRACE(result->logctx, "resuming connection waiters, count: {}", waiters.size());
   assert(m_connectionWaiters.empty());  // check boost really works as expected
-  waiters.clear_and_dispose([&](noexport::waiter_of_connection* w) {
-    assert(!w->result);
-    w->result = result;
-    assert(w->task);
+  // разбуженный запрос может отменить (.destroy) другой, ещё ждущий в waiters
+  while (!waiters.empty()) {
+    noexport::waiter_of_connection& w = waiters.front();
+    waiters.pop_front();
+    assert(!w.result);
+    w.result = result;
+    assert(w.task);
     // ordering matters for getting correct stream id
-    w->task.resume();
-  });
+    w.task.resume();
+  }
 }
 
 // periodically invoked in connection.pingtimer
