@@ -658,26 +658,20 @@ struct h2connection {
     encodertablesizerequested = encodertablesizerequested ? std::min(*encodertablesizerequested, s) : s;
   }
 
-  inline void start_headers_block(h2stream& node, bool force_disable_hpack, bytes_t& hdrs) {
+  inline void start_headers_block(bytes_t& hdrs) {
     // https://www.rfc-editor.org/rfc/rfc9113.html#name-settings-synchronization
     if (encodertablesizerequested) [[unlikely]] {
       uint32_t smallest = std::min(*encodertablesizerequested, encoder_table_size_limit());
       encodertablesizerequested.reset();
       encoder.dyntab.set_user_protocol_max_size(remote_settings.header_table_size);
       // encoding dyntab size update also updates size
-      if (force_disable_hpack) {
-        encoder.encode_dynamic_table_size_update(0, std::back_inserter(hdrs));
-      } else {
-        uint32_t size = encoder_table_size();
-        // https://www.rfc-editor.org/rfc/rfc7541#section-4.2
-        // если с прошлого блока размер уменьшался и снова вырос, сначала нужно сообщить наименьший:
-        // декодер собеседника уже уменьшил таблицу и вытеснил записи
-        if (smallest < size)
-          encoder.encode_dynamic_table_size_update(smallest, std::back_inserter(hdrs));
-        encoder.encode_dynamic_table_size_update(size, std::back_inserter(hdrs));
-      }
-    } else if (node.streamid == 1 && force_disable_hpack) [[unlikely]] {
-      encoder.encode_dynamic_table_size_update(0, std::back_inserter(hdrs));
+      uint32_t size = encoder_table_size();
+      // https://www.rfc-editor.org/rfc/rfc7541#section-4.2
+      // если с прошлого блока размер уменьшался и снова вырос, сначала нужно сообщить наименьший:
+      // декодер собеседника уже уменьшил таблицу и вытеснил записи
+      if (smallest < size)
+        encoder.encode_dynamic_table_size_update(smallest, std::back_inserter(hdrs));
+      encoder.encode_dynamic_table_size_update(size, std::back_inserter(hdrs));
     }
   }
 

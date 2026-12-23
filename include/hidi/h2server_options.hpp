@@ -18,8 +18,6 @@ constexpr inline duration_t SERVER_DEFAULT_CONNECTION_TIMEOUT = std::chrono::sec
 
 struct h2server_options {
   uint32_t hpack_dyntab_size = 4096;
-  // Note: disabling hpack from global config has higher priority
-  bool force_disable_hpack = false;
   uint32_t max_receive_frame_size = FRAME_LEN_MAX;
   // how many streams client may run concurrently, default: max possible
   uint32_t max_concurrent_streams = uint32_t(-1);

@@ -258,6 +258,7 @@ static dd::task<void> write_trailers(h2connection& con, stream_id_t streamid, he
   HIDI_WAIT_WRITE(con);
   // reserve memory for frame header
   bytes_t bytes(H2FHL);
+  con.start_headers_block(bytes);
   auto out = std::back_inserter(bytes);
   for (auto& [name, value] : headers) {
     assert(is_lowercase(name) && "http2 requires headers to be in lowercase");
@@ -410,8 +411,7 @@ template dd::job write_stream_data<true>(stream_ptr node, h2connection_ptr con, 
 template dd::job write_stream_data<false>(stream_ptr node, h2connection_ptr con, writer_callbacks_ptr cbs);
 
 template <bool IS_CLIENT>
-dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb, bool forcedisablehpack,
-                         dd::gate::holder) {
+dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb, dd::gate::holder) {
   assert(con && neterrcb);
   // make callbacks easy to copy into write_pending_frames for future use
   writer_callbacks_ptr cbs = new writer_callbacks(std::move(neterrcb));
@@ -460,7 +460,7 @@ dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb,
 
       headers.resize(H2FHL);  // reserve for frame header
 
-      con->start_headers_block(*node, forcedisablehpack, headers);
+      con->start_headers_block(headers);
 
       generate_http2_headers_to<IS_CLIENT>(*node, con->encoder, headers);
       using namespace flags;
@@ -545,15 +545,13 @@ end:
 }
 
 dd::job start_writer_for_client(h2connection_ptr con, writer_on_network_err_t neterrcb,
-                                bool forcedisablehpack, dd::gate::holder guard) {
-  return start_writer_for</*IS_CLIENT=*/true>(std::move(con), std::move(neterrcb), forcedisablehpack,
-                                              std::move(guard));
+                                dd::gate::holder guard) {
+  return start_writer_for</*IS_CLIENT=*/true>(std::move(con), std::move(neterrcb), std::move(guard));
 }
 
 dd::job start_writer_for_server(h2connection_ptr con, writer_on_network_err_t neterrcb,
-                                bool forcedisablehpack, dd::gate::holder guard) {
-  return start_writer_for</*IS_CLIENT=*/false>(std::move(con), std::move(neterrcb), forcedisablehpack,
-                                               std::move(guard));
+                                dd::gate::holder guard) {
+  return start_writer_for</*IS_CLIENT=*/false>(std::move(con), std::move(neterrcb), std::move(guard));
 }
 
 }  // namespace hidi

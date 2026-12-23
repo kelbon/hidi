@@ -239,7 +239,7 @@ struct h2server::impl {
     if (sessionsgate.is_closed())
       goto drop_session;
 
-    (void)start_writer_for_server(session.connection, request_terminate, options.force_disable_hpack,
+    (void)start_writer_for_server(session.connection, request_terminate,
                                   session.connection_parts_gate.hold());
 
     // простой обнаруживается не позже 1.25 * idle_timeout
