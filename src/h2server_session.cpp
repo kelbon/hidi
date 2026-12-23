@@ -85,6 +85,8 @@ static dd::task<status_t> send_response(stream_ptr node, h2server_session& sessi
   HTTP2_LOG_TRACE(session.logctx(), "sending response for stream {}", node->streamid);
   on_scope_exit {
     HTTP2_LOG_TRACE(session.logctx(), "sent response for stream {}", node->streamid);
+    // при исключении из обработчика стрим ещё в responses
+    session.connection->forget(*node);
     session.on_response_done();
   };
   if (session.responsegate.is_closed() || session.connection->is_dropped() ||
@@ -110,8 +112,7 @@ static dd::task<status_t> send_response(stream_ptr node, h2server_session& sessi
     HTTP2_LOG(session.logctx(), ERROR, "handle request failed: {}", e.what());
     HTTP2_ASSUME_THREAD_UNCHANGED_END;
     assert(e.streamid == node->streamid);
-    session.request_shutdown();
-    session.connection->shutdown(reqerr_e::SERVER_CANCELED_REQUEST);
+    session.request_terminate();
     co_return 0;
   } catch (stream_error& e) {
     // Note: catching stream error, so user can implement other protocol over HTTP/2 with additional
