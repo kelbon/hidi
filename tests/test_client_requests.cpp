@@ -218,6 +218,36 @@ CLIENT_TEST("request canceled by destroy") {
   REQUIRE(h.promise().result_or_rethrow().status == 200);
 }
 
+// как when_any: первый завершившийся запрос отменяет второй
+static dd::task<void> request_then_cancel(h2client& client, std::coroutine_handle<>& other) {
+  (void)co_await client.send_request(nullptr, nullptr, make_request(client), deadline_after(10s));
+  std::exchange(other, nullptr).destroy();
+}
+
+// завершение запроса будит пользователя посреди обхода всех запросов, и он отменяет следующий
+CLIENT_TEST("request canceled while connection finishes requests") {
+  const bool queued = GENERATE(false, true);  // запросы не отправлены, ждут MAX_CONCURRENT_STREAMS
+  auto server = co_await fake_server_session(ioctx, {localhost()}, client);
+  if (queued)
+    server.set_max_concurrent_streams(0);
+  co_await emulate_server_connection(server);
+  co_await server.sync();
+
+  std::coroutine_handle<> second;
+  request_then_cancel(client, second).start_and_detach();
+  second = client.send_request(make_request(client), deadline_after(10s)).start_and_detach(true);
+  if (!queued)
+    (void)co_await server.receive_streams(2);
+
+  SECTION("GOAWAY") {
+    co_await server.send_goaway(0, errc_e::NO_ERROR);
+  }
+  SECTION("connection drop") {
+    server.close();
+  }
+  co_await wait_until([&] { return !second; }, ioctx);
+}
+
 // https://www.rfc-editor.org/rfc/rfc9113.html#section-8.5
 // CONNECT содержит :method и :authority (адрес, куда серверу подключиться), без :scheme и :path
 CLIENT_TEST("CONNECT request contains :authority") {
