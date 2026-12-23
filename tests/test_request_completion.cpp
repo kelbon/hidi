@@ -335,9 +335,18 @@ struct handler_server : h2server {
   bool fail = false;
 
   bool answer_before_data(const http_request& req) const noexcept override {
-    return req.path == "/stream";
+    return req.path == "/stream" || req.path == "/echo";
   }
-  dd::task<http_response> handle_request_stream(http_request, memory_queue_ptr q, request_context) override {
+  static streaming_body_t echo(memory_queue_ptr q) {
+    while (!q->last_chunk_received()) {
+      bytes_t data = co_await q->next_chunk();
+      co_yield chunk(data, /*stable=*/false, /*end_stream=*/false);
+    }
+  }
+  dd::task<http_response> handle_request_stream(http_request req, memory_queue_ptr q,
+                                                request_context ctx) override {
+    if (req.path == "/echo")
+      co_return ctx.stream_response(200, {}, echo(std::move(q)));
     while (!q->last_chunk_received())
       (void)co_await q->next_chunk();
     co_return http_response{.status = 200};
@@ -383,6 +392,31 @@ static dd::task<void> handler_exceptions_body(handler_server&, internet_address 
 TEST("handler exception resets its stream") {
   run_custom_server_test(_section, "handler exception resets its stream", h2server_options{},
                          &handler_exceptions_body);
+}
+
+// клиент сбросил стрим, пока сервер ждёт его данные. Сервер ничего больше не пишет в этот стрим и продолжает
+// обслуживать соединение
+static dd::task<void> reset_while_waiting_data_body(handler_server&, internet_address addr, test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+
+  // данные ждёт обработчик, ответа ещё нет
+  co_await client.send_headers(1, get_headers(addr, "/stream"), /*endstream=*/false);
+  co_await client.sync();
+  co_await client.send_rst_stream(1, errc_e::CANCEL);
+  // если сервер что-то написал в сброшенный стрим, sync завершит тест с ошибкой
+  co_await client.sync();
+
+  // данные ждёт канал, который пишет тело ответа
+  co_await client.send_headers(3, get_headers(addr, "/echo"), /*endstream=*/false);
+  REQUIRE((co_await client.receive_frame(deadline_after(5s))).hdr.type == frame_e::HEADERS);
+  co_await client.send_rst_stream(3, errc_e::CANCEL);
+  co_await client.sync();
+}
+
+TEST("client resets stream while server waits for its data") {
+  run_custom_server_test(_section, "client resets stream while server waits for its data", h2server_options{},
+                         &reset_while_waiting_data_body);
 }
 
 // critical_stream_error завершает сессию вместе с остальными её стримами

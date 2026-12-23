@@ -357,10 +357,7 @@ void h2server_session::client_requests_graceful_shutdown(goaway_frame f) {
 }
 
 void h2server_session::finish_server_request(h2stream& n, bool send_rst) noexcept {
-  if (n.on_data_part_fn) {
-    // prevent endless waiting if client does not send anything etc
-    (*n.on_data_part_fn)({}, /*last chunk*/ true);
-  }
+  stream_ptr hold = &n;
   if (n.status == reqerr_e::REQUEST_CREATED) {
     // request did not assembled yet
     assert(n.task == nullptr);
@@ -375,6 +372,9 @@ void h2server_session::finish_server_request(h2stream& n, bool send_rst) noexcep
     if (orphan)
       on_response_done();
   }
+  // стрим уже завершён, разбуженный обработчик ничего в него не напишет
+  if (n.on_data_part_fn)
+    (*n.on_data_part_fn)({}, /*last chunk*/ true);
 }
 
 void h2server_session::receive_headers(h2frame frame) {
