@@ -25,6 +25,11 @@ void memory_queue::operator()(std::span<const byte_t> b, bool lastframe) {
   // so if push will wait data again it will produce empty data (EOF marker)
   if (lastframe) {
     eof = true;
+  } else if (b.empty()) {
+    // пустой DATA или только паддинг, читателя не будим: для него пустые данные означают EOF
+    if (bytes.empty())
+      return_window();
+    return;
   }
   bytes.insert(bytes.end(), b.begin(), b.end());
   if (waiter)
@@ -37,33 +42,25 @@ static bool may_receive_data(const h2stream& s) noexcept {
          s.responses_hook.is_linked();
 }
 
-void memory_queue::on_data_read(size_t sz) noexcept {
-  if (!may_receive_data(*n))
-    return;
-  read_not_credited += uint32_t(sz);
-  // если настройки обновятся и сделают initial_stream_window_size больше, то в стрим добавится окно
-  // поэтому не будет дедлока
-  if (read_not_credited < n->connection->local_settings.initial_stream_window_size / 2)
-    return;
-  uint32_t inc = std::exchange(read_not_credited, 0);
-  increment_window_size_trusted(n->rl_streamlevel_windowsize, int32_t(inc));
-  send_window_update(n->connection, n->streamid, inc).start_and_detach();
-}
-
-bytes_t memory_queue::poll_data() noexcept {
-  bytes_t res = std::move(bytes);
-  if (!res.empty())
-    on_data_read(res.size());
-  return res;
-}
-
-memory_queue::~memory_queue() {
-  n->on_data_part_fn = nullptr;
+// pre: принятые данные прочитаны или больше не нужны
+void memory_queue::return_window() noexcept {
   if (!may_receive_data(*n))
     return;
   cfint_t window = n->connection->local_settings.initial_stream_window_size;
   if (n->rl_streamlevel_windowsize < window / 2)
     update_window_to_max(n, n->connection, window).start_and_detach();
+}
+
+bytes_t memory_queue::poll_data() noexcept {
+  bytes_t res = std::move(bytes);
+  if (!res.empty())
+    return_window();
+  return res;
+}
+
+memory_queue::~memory_queue() {
+  n->on_data_part_fn = nullptr;
+  return_window();
 }
 
 }  // namespace hidi
