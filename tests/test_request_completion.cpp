@@ -332,12 +332,28 @@ SERVER_TEST("client resets stream before request is assembled") {
 struct handler_server : h2server {
   using h2server::h2server;
   bool saw_cancel = false;
+  bool fail = false;
 
+  bool answer_before_data(const http_request& req) const noexcept override {
+    return req.path == "/stream";
+  }
+  dd::task<http_response> handle_request_stream(http_request, memory_queue_ptr q, request_context) override {
+    while (!q->last_chunk_received())
+      (void)co_await q->next_chunk();
+    co_return http_response{.status = 200};
+  }
   dd::task<http_response> handle_request(http_request req, request_context ctx) override {
     if (req.path == "/runtime_error")
       throw std::runtime_error("handler failed");
     if (req.path == "/stream_error")
       throw stream_error(errc_e::ENHANCE_YOUR_CALM, ctx.streamid(), "handler refused");
+    if (req.path == "/critical_error")
+      throw critical_stream_error(errc_e::NO_ERROR, ctx.streamid(), "terminate session");
+    if (req.path == "/wait_fail") {
+      while (!fail)
+        co_await yield_on_ioctx(*&ioctx());
+      throw std::runtime_error("handler failed");
+    }
     if (req.path == "/wait_cancel") {
       // ограничено по времени, чтобы при провале теста обработчик не держал остановку сервера
       deadline_t deadline = deadline_after(5s);
@@ -367,6 +383,43 @@ static dd::task<void> handler_exceptions_body(handler_server&, internet_address 
 TEST("handler exception resets its stream") {
   run_custom_server_test(_section, "handler exception resets its stream", h2server_options{},
                          &handler_exceptions_body);
+}
+
+// critical_stream_error завершает сессию вместе с остальными её стримами
+static dd::task<void> critical_error_body(handler_server& server, internet_address addr, test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+  // обработчик ждёт тело запроса
+  co_await client.send_headers(1, get_headers(addr, "/stream"), /*endstream=*/false);
+  // запрос ещё не собран
+  co_await client.send_headers(3, get_headers(addr, "/"), /*endstream=*/false);
+  co_await client.sync();
+  co_await client.send_req(5, get_headers(addr, "/critical_error"));
+  co_await wait_until([&] { return server.sessions_count() == 0; }, ioctx);
+}
+
+TEST("critical_stream_error finishes session with active streams") {
+  run_custom_server_test(_section, "critical_stream_error finishes session with active streams",
+                         h2server_options{}, &critical_error_body);
+}
+
+// последний обработчик бросил исключение во время shutdown, сессия завершается сразу, а не по idle_timeout
+static dd::task<void> exception_while_shutdown_body(handler_server& server, internet_address addr,
+                                                    test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+  co_await client.send_req(1, get_headers(addr, "/wait_fail"));
+  co_await client.sync();
+  server.shutdown().start_and_detach();
+  co_await client.receive_goaway(/*last_streamid=*/1, errc_e::NO_ERROR, ping_e::RESPONSE);
+  server.fail = true;
+  co_await client.receive_rst_stream(1, errc_e::INTERNAL_ERROR);
+  co_await wait_until([&] { return server.sessions_count() == 0; }, ioctx);
+}
+
+TEST("shutdown ends after handler exception") {
+  run_custom_server_test(_section, "shutdown ends after handler exception", h2server_options{},
+                         &exception_while_shutdown_body);
 }
 
 // клиент закрыл соединение, пока обработчик работает: обработчик видит отмену, сессия завершается
