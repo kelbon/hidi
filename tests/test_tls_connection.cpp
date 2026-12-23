@@ -415,8 +415,10 @@ TRANSPORT_TEST("tls_connection transfers data to and from asio TLS socket") {
     // несколько сообщений подряд по одному соединению
     for (int i = 0; i < 4; ++i) {
       size_t size = 1 + rng() % 400'000;
-      size_t max_write_chunk = 1 + rng() % 100'000;
-      size_t max_read_chunk = 1 + rng() % 100'000;
+      // не слишком мелкие: gcc с санитайзерами не делает tail call при переключении корутин, и каждый кусок,
+      // записанный или прочитанный без ожидания, занимает стек
+      size_t max_write_chunk = 1000 + rng() % 100'000;
+      size_t max_read_chunk = 1000 + rng() % 100'000;
       co_await transfer(p, from, to, size, max_write_chunk, max_read_chunk, rng());
     }
   }
