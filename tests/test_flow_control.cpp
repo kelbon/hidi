@@ -258,6 +258,40 @@ static std::vector<header> post_headers(internet_address addr) {
   };
 }
 
+static dd::task<void> padding_returns_window_body(slow_reader_server& server, internet_address addr,
+                                                  test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+  server.start_reading = true;
+  co_await client.send_headers(1, post_headers(addr), /*endstream=*/false);
+  constexpr int FRAMES = 200;
+  constexpr uint8_t PADDING = 255;
+  static_assert(FRAMES * PADDING > SLOW_READER_WINDOW / 2);
+  for (int i = 0; i < FRAMES; ++i) {
+    // в каждом втором кадре нет данных, только паддинг
+    h2test_frame f;
+    f.data.resize(1 + i % 2 + PADDING, byte_t(0));
+    f.data[0] = PADDING;
+    f.hdr = {.length = uint32_t(f.data.size()), .type = frame_e::DATA, .flags = flags::PADDED, .streamid = 1};
+    co_await client.send_frame(std::move(f));
+  }
+  for (;;) {
+    h2test_frame f = co_await client.receive_frame(deadline_after(5s));
+    if (f.hdr.type == frame_e::WINDOW_UPDATE && f.hdr.streamid == 1)
+      break;
+  }
+  co_await client.send_data(1, "b", /*end_stream=*/true);
+  auto rsp = co_await client.receive_rsp();
+  REQUIRE(rsp.find_hdr(":status") == "200");
+  REQUIRE(server.read_bytes == FRAMES / 2 + 1);
+}
+
+// паддинг занимает окно, но читать в нём нечего
+TEST("padding of streaming body returns stream window") {
+  run_custom_server_test(_section, "padding of streaming body returns stream window", slow_reader_options(),
+                         &padding_returns_window_body);
+}
+
 // принимает DATA ответа на `streamid`, пока не наберётся `bytes` байт (или до END_STREAM). Проверяет, что все
 // байты равны `expected`. HEADERS ответа декодируются, чтобы декодер оставался синхронизирован
 static dd::task<size_t> receive_response_data(test_h2connection& client, stream_id_t streamid, size_t bytes,

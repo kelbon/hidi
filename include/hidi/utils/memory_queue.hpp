@@ -20,8 +20,6 @@ struct memory_queue {
   bytes_t bytes;
   std::coroutine_handle<> waiter = nullptr;
   stream_ptr n = nullptr;
-  // прочитано пользователем, но ещё не возвращено собеседнику через WINDOW_UPDATE
-  uint32_t read_not_credited = 0;
   bool eof = false;  // true if last data frame was received
   ZAL_PIN;
 
@@ -42,7 +40,7 @@ struct memory_queue {
     }
   };
 
-  void on_data_read(size_t n) noexcept;
+  void return_window() noexcept;
 
  public:
   // creates memory queue associated with `n`, it will receive all data for `n`
