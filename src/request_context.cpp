@@ -36,7 +36,7 @@ dd::task<void> request_context::send_interim_response(int status, headers_vector
   HTTP2_LOG_TRACE(node->connection->logctx, "sending interim response with status {}", status);
   HIDI_WAIT_WRITE(*node->connection);
   bytes_t bytes(FRAME_HEADER_LEN);
-  node->connection->start_headers_block(*node, /*force_disable_hpack=(unknown here)*/ false, bytes);
+  node->connection->start_headers_block(bytes);
   auto out = std::back_inserter(bytes);
   auto& encoder = node->connection->encoder;
   encoder.encode_status(status, out);

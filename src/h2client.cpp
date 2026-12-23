@@ -201,8 +201,7 @@ dd::job h2client::start_connecting(h2client* self, deadline_t deadline) {
     start_reader_for(self, new_connection);
     // writer itself sets writer handle in connection
     auto onnetworkerr = [self]() noexcept { self->drop_connection(reqerr_e::NETWORK_ERR); };
-    start_writer_for_client(new_connection, std::move(onnetworkerr), self->get_options().force_disable_hpack,
-                            {});
+    start_writer_for_client(new_connection, std::move(onnetworkerr), {});
   } catch (std::exception& e) {
     HTTP2_LOG(self->logctx(), ERROR, "exception while trying to connect: {}", e.what());
     // if we created connection, but failed when starting reader / writer - drop

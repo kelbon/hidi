@@ -183,5 +183,66 @@ CLIENT_TEST("client encoder signals table size from server SETTINGS") {
   }
 }
 
+// таблицу ограничивает и свой hpack_dyntab_size, и SETTINGS сервера
+CLIENT_TEST("client encoder signals smaller table size in first request") {
+  h2client_options opts = client.get_options();
+  opts.allow_requests_before_server_settings = GENERATE(false, true);
+  uint32_t server_size = 4096;
+  SECTION("own size") {
+    opts.hpack_dyntab_size = 0;
+  }
+  SECTION("server size") {
+    server_size = 0;
+  }
+  client.set_options(std::move(opts));
+  auto server = co_await fake_server_session(ioctx, {localhost()}, client);
+  server.set_header_table_size(server_size);
+  co_await emulate_server_connection(server);
+
+  http_request req;
+  req.path = "/";
+  req.authority = client.get_remote().to_string();
+  auto h = client.send_request(std::move(req), deadline_after(5s)).start_and_detach(true);
+  on_scope_exit {
+    h.destroy();
+  };
+  h2test_frame f = co_await server.next_frame(deadline_after(5s), ping_e::RESPONSE, window_e::SKIP);
+  REQUIRE(f.hdr.type == frame_e::HEADERS);
+  // https://www.rfc-editor.org/rfc/rfc7541#section-6.3
+  // table size update, размер 0
+  REQUIRE(!f.data.empty() && f.data[0] == 0b0010'0000);
+}
+
+// первый блок заголовков после уменьшения таблицы - трейлеры
+CLIENT_TEST("client encoder signals smaller table size in trailers") {
+  auto server = co_await fake_server_session(ioctx, {localhost()}, client);
+  co_await emulate_server_connection(server);
+
+  http_request req;
+  req.method = http_method_e::PUT;
+  req.path = "/";
+  req.authority = client.get_remote().to_string();
+  req.body.resize(INITIAL_WINDOW_SIZE_FOR_CONNECTION_OVERALL + 1);
+  headers_vector trailers{{"x-const", "v"}};
+  auto h = client.send_request_with_trailers(std::move(req), std::move(trailers), deadline_after(5s))
+               .start_and_detach(true);
+  on_scope_exit {
+    h.destroy();
+  };
+  // тело не влезло в окно, поэтому трейлеры отправятся только после SETTINGS
+  co_await server.send_raw_frame(header_table_size_settings(0));
+  co_await server.send_window_size_increment(0, 1);
+  co_await server.send_window_size_increment(1, 1);
+  for (;;) {
+    h2test_frame f = co_await server.receive_frame(deadline_after(5s));
+    if (f.hdr.type != frame_e::HEADERS || !(f.hdr.flags & flags::END_STREAM))
+      continue;
+    // https://www.rfc-editor.org/rfc/rfc7541#section-6.3
+    // table size update, размер 0
+    REQUIRE(!f.data.empty() && f.data[0] == 0b0010'0000);
+    break;
+  }
+}
+
 REGISTER_TEST_LISTENER(moko3::gtest_listener);
 MOKO3_MAIN;

@@ -49,15 +49,11 @@ extern template dd::job write_stream_data<false>(stream_ptr node, h2connection_p
 // 'status' from node used as required pseudoheader
 //
 // 'onnetworkerr' used when network error happens (before closing writer)
-// 'forcedisablehpack' forces writer to update HPACK dynamic table to zero size
-// when first request sent
 //
 // precondition: con && onnetworkerr. Callbacks should not throw and
 // behave as values, not references
-dd::job start_writer_for_client(h2connection_ptr con, writer_on_network_err_t, bool forcedisablehpack,
-                                dd::gate::holder);
+dd::job start_writer_for_client(h2connection_ptr con, writer_on_network_err_t, dd::gate::holder);
 
-dd::job start_writer_for_server(h2connection_ptr con, writer_on_network_err_t, bool forcedisablehpack,
-                                dd::gate::holder);
+dd::job start_writer_for_server(h2connection_ptr con, writer_on_network_err_t, dd::gate::holder);
 
 }  // namespace hidi

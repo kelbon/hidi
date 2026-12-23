@@ -59,7 +59,7 @@ dd::task<h2connection_ptr> establish_http2_session_client(h2connection_ptr con, 
   con->server_settings = &con->remote_settings;
   con->logctx.name.set_prefix(CLIENT_CONNECTION_PREFIX);
   con->local_settings = settings_t{
-      .header_table_size = options.force_disable_hpack ? 0 : options.hpack_dyntab_size,
+      .header_table_size = options.hpack_dyntab_size,
       .enable_push = false,
       .initial_stream_window_size = stream_window_size(options.stream_window_size),
       // https://www.rfc-editor.org/rfc/rfc9113.html#section-6.5.2-2.10.2
@@ -87,6 +87,8 @@ dd::task<h2connection_ptr> establish_http2_session_client(h2connection_ptr con, 
   }
   if (options.allow_requests_before_server_settings) {
     // server settings and settings ACK will be handled later
+    if (con->encoder_table_size() != settings_t{}.header_table_size)
+      con->encoder_table_size_changed();
     co_return con;
   }
   // read server connection preface (settings frame)
@@ -127,8 +129,6 @@ dd::task<h2connection_ptr> establish_http2_session_client(h2connection_ptr con, 
   // кодировщик начинает с размера по умолчанию и сообщает новый размер в первом блоке заголовков
   if (con->encoder_table_size() != settings_t{}.header_table_size)
     con->encoder_table_size_changed();
-  con->remote_settings.max_frame_size =
-      std::min(con->remote_settings.max_frame_size, options.max_send_frame_size);
 
   // answer settings ACK "as soon as possible"
 
@@ -198,7 +198,7 @@ dd::task<h2connection_ptr> establish_http2_session_server(h2connection_ptr con, 
 
   // write ACK and my settiings
 
-  con->local_settings.header_table_size = options.force_disable_hpack ? 0 : options.hpack_dyntab_size;
+  con->local_settings.header_table_size = options.hpack_dyntab_size;
   con->local_settings.max_concurrent_streams =
       std::clamp(options.max_concurrent_streams, {1}, settings_t::MAX_MAX_CONCURRENT_STREAMS);
   con->local_settings.initial_stream_window_size = stream_window_size(options.stream_window_size);

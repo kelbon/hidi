@@ -12,12 +12,8 @@
 namespace hidi {
 
 struct h2client_options {
-  // may be used to handle requests while sending big frames, such as files data
-  // must not be 0
-  uint32_t max_send_frame_size = 8 * 1024;  // 8 KB
   uint32_t max_receive_frame_size = uint32_t(-1);
   uint32_t hpack_dyntab_size = 4096;  // default value from rfc
-  bool force_disable_hpack = false;   // if true, forces disabling hpack both for server and client
   // sends ping when there are no requests(for keeping alive).
   // duration_t::max() means disable pings
   // Note: its not recommended to disable pings
