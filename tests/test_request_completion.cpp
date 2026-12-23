@@ -334,6 +334,7 @@ struct handler_server : h2server {
   bool saw_cancel = false;
   bool fail = false;
   dd::road leader_done;
+  std::optional<request_context> saved;
 
   bool answer_before_data(const http_request& req) const noexcept override {
     return req.path == "/stream" || req.path == "/echo" || req.path == "/leader" || req.path == "/follower";
@@ -366,6 +367,8 @@ struct handler_server : h2server {
       throw stream_error(errc_e::ENHANCE_YOUR_CALM, ctx.streamid(), "handler refused");
     if (req.path == "/critical_error")
       throw critical_stream_error(errc_e::NO_ERROR, ctx.streamid(), "terminate session");
+    if (req.path == "/save_context")
+      saved = ctx;
     if (req.path == "/wait_fail") {
       while (!fail)
         co_await yield_on_ioctx(*&ioctx());
@@ -383,8 +386,7 @@ struct handler_server : h2server {
 };
 
 // исключение из обработчика сбрасывает только его стрим: обычное - INTERNAL_ERROR, stream_error - своим кодом
-static dd::task<void> handler_exceptions_body(handler_server&, internet_address addr,
-                                              test_io ioctx) {
+static dd::task<void> handler_exceptions_body(handler_server&, internet_address addr, test_io ioctx) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   co_await client.send_req(1, get_headers(addr, "/runtime_error"));
@@ -425,6 +427,35 @@ static dd::task<void> reset_while_waiting_data_body(handler_server&, internet_ad
 TEST("client resets stream while server waits for its data") {
   run_custom_server_test(_section, "client resets stream while server waits for its data", h2server_options{},
                          &reset_while_waiting_data_body);
+}
+
+// последний кадр запроса будит обработчик, тот сразу отвечает, и стрим завершается прямо во время обработки
+// этого кадра
+static dd::task<void> stream_finished_by_last_frame_body(handler_server& server, internet_address addr,
+                                                         test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+  for (stream_id_t id : {1, 5}) {
+    // сохранённый контекст держит первый стрим, поэтому для второго создаётся новый. Затем первый занимает
+    // единственное место среди переиспользуемых, и завершённый второй удаляется
+    co_await client.send_req(id, get_headers(addr, "/save_context"));
+    REQUIRE((co_await client.receive_rsp()).streamid == id);
+    co_await client.send_headers(id + 2, get_headers(addr, "/stream"), /*endstream=*/false);
+    co_await client.sync();
+    server.saved.reset();
+    if (id == 1)
+      co_await client.send_data(id + 2, "data", /*end_stream=*/true);
+    else {
+      std::vector<header> hdrs{{"trailer", "value"}};
+      co_await client.send_headers(id + 2, std::move(hdrs), /*endstream=*/true);
+    }
+    REQUIRE((co_await client.receive_rsp()).streamid == id + 2);
+  }
+}
+
+TEST("stream finished while its last frame is handled") {
+  run_custom_server_test(_section, "stream finished while its last frame is handled",
+                         h2server_options{.max_concurrent_streams = 1}, &stream_finished_by_last_frame_body);
 }
 
 // при завершении сессии отмена одного стрима завершает обработчик другого

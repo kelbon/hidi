@@ -386,20 +386,22 @@ void h2server_session::receive_headers(h2frame frame) {
   frame.remove_padding();
   frame.ignore_deprecated_priority();
   // graceful shutdown запрещает только новые стримы, трейлеры уже идущего стрима обрабатываются как обычно
-  h2stream* existing = connection->find_response_by_streamid(frame.header.streamid);
+  // держит стрим: разбуженный трейлерами обработчик может сразу ответить и завершить его
+  stream_ptr existing = connection->find_response_by_streamid(frame.header.streamid);
   if (new_requests_forbiden && !existing) [[unlikely]] {
     connection->ignore_frame(frame);
     send_rst_stream(connection, frame.header.streamid, errc_e::REFUSED_STREAM).start_and_detach();
     return;
   }
-  start_request_assemble(frame, existing);
+  start_request_assemble(frame, existing.get());
 }
 
 void h2server_session::receive_data(h2frame frame) {
   assert(frame.header.type == frame_e::DATA);
   frame.validate_streamid();
   frame.remove_padding();
-  h2stream* node = connection->find_response_by_streamid(frame.header.streamid);
+  // держит стрим: разбуженный данными обработчик может сразу ответить и завершить его
+  stream_ptr node = connection->find_response_by_streamid(frame.header.streamid);
   if (!node) {
     connection->ignore_frame(frame);
     return;
