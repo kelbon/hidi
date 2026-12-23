@@ -335,11 +335,13 @@ struct handler_server : h2server {
   bool fail = false;
   dd::road leader_done;
   std::optional<request_context> saved;
+  std::shared_ptr<int> late_echo_alive = std::make_shared<int>();
 
   bool answer_before_data(const http_request& req) const noexcept override {
-    return req.path == "/stream" || req.path == "/echo" || req.path == "/leader" || req.path == "/follower";
+    return req.path == "/stream" || req.path == "/echo" || req.path == "/leader" || req.path == "/follower" ||
+           req.path == "/late_echo";
   }
-  static streaming_body_t echo(memory_queue_ptr q) {
+  static streaming_body_t echo(memory_queue_ptr q, std::shared_ptr<int> = nullptr) {
     while (!q->last_chunk_received()) {
       bytes_t data = co_await q->next_chunk();
       co_yield chunk(data, /*stable=*/false, /*end_stream=*/false);
@@ -349,6 +351,12 @@ struct handler_server : h2server {
                                                 request_context ctx) override {
     if (req.path == "/echo")
       co_return ctx.stream_response(200, {}, echo(std::move(q)));
+    if (req.path == "/late_echo") {
+      std::shared_ptr alive = late_echo_alive;
+      while (!ctx.canceled())
+        co_await yield_on_ioctx(*&ioctx());
+      co_return ctx.stream_response(200, {}, echo(std::move(q), std::move(alive)));
+    }
     if (req.path == "/follower") {
       leader_done.close();
       (void)co_await leader_done.wait_open();
@@ -427,6 +435,23 @@ static dd::task<void> reset_while_waiting_data_body(handler_server&, internet_ad
 TEST("client resets stream while server waits for its data") {
   run_custom_server_test(_section, "client resets stream while server waits for its data", h2server_options{},
                          &reset_while_waiting_data_body);
+}
+
+// клиент сбросил стрим до того, как обработчик вернул канал ответа. Канал не запускается и уничтожается
+static dd::task<void> reset_before_streaming_response_body(handler_server& server, internet_address addr,
+                                                           test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+  co_await client.send_headers(1, get_headers(addr, "/late_echo"), /*endstream=*/false);
+  co_await client.sync();
+  REQUIRE(server.late_echo_alive.use_count() == 2);
+  co_await client.send_rst_stream(1, errc_e::CANCEL);
+  co_await wait_until([&] { return server.late_echo_alive.use_count() == 1; }, ioctx);
+}
+
+TEST("client resets stream before streaming response") {
+  run_custom_server_test(_section, "client resets stream before streaming response", h2server_options{},
+                         &reset_before_streaming_response_body);
 }
 
 // последний кадр запроса будит обработчик, тот сразу отвечает, и стрим завершается прямо во время обработки

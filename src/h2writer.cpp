@@ -316,12 +316,12 @@ dd::job write_stream_data(stream_ptr node, h2connection_ptr con, writer_callback
   // channel may fill trailers to send them
   headers_vector trailers;
 
-  // Note: order. `chan` destroyed before `makebody` (which destroyed in `return_node`)
-  streaming_body_t chan = snode.makebody(trailers, request_context(*node));
+  // Note: order. `chan` destroyed before `makebody`
+  stream_body_maker_t makebody = std::move(snode.makebody);
+  streaming_body_t chan = makebody(trailers, request_context(*node));
 
   on_scope_exit {
     snode.req.body = {};
-    snode.makebody.reset();
   };
   bool end_stream_sent = false;
 

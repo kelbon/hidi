@@ -85,6 +85,8 @@ static dd::task<status_t> send_response(stream_ptr node, h2server_session& sessi
   HTTP2_LOG_TRACE(session.logctx(), "sending response for stream {}", node->streamid);
   on_scope_exit {
     HTTP2_LOG_TRACE(session.logctx(), "sent response for stream {}", node->streamid);
+    // если писатель не начал писать тело, makebody ещё здесь и может держать memory_queue, а она - этот стрим
+    node->makebody.reset();
     // при исключении из обработчика стрим ещё в responses
     session.connection->forget(*node);
     session.on_response_done();
