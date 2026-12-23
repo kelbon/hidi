@@ -293,6 +293,14 @@ void h2server_session::start_request_assemble(const h2frame& frame, h2stream* ex
   }
 
   if (frame.header.streamid <= connection->laststartedstreamid) {
+    // клиент мог отправить трейлеры до того, как узнал, что сервер завершил стрим. От запроса их отличает
+    // отсутствие псевдозаголовков
+    bool trailers = frame.header.flags & flags::END_STREAM;
+    hpack::decode_headers_block(
+        connection->decoder, frame.data,
+        [&](std::string_view name, std::string_view) { trailers &= !name.starts_with(':'); });
+    if (trailers)
+      return;
     // https://www.rfc-editor.org/rfc/rfc9113.html#section-5.1.1-2
     // "identifier of a newly established stream MUST be numerically greater than all streams that the
     // initiating endpoint has opened"
