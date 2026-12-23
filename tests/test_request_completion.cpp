@@ -437,6 +437,39 @@ TEST("client resets stream while server waits for its data") {
                          &reset_while_waiting_data_body);
 }
 
+// последние данные пришли, пока канал ответа ждёт окно на отправку предыдущих. Они тоже должны быть прочитаны
+static dd::task<void> last_data_while_writing_body(handler_server&, internet_address addr, test_io ioctx) {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await client.send_client_magic();
+  std::vector<byte_t> settings;
+  settings_frame::form(settings_t{.initial_stream_window_size = 0}, std::back_inserter(settings));
+  co_await client.send_raw_frame(std::move(settings));
+  (void)co_await client.receive_settings();
+  co_await client.receive_settings_ack();
+  co_await client.send_settings_ack();
+
+  co_await client.send_headers(1, get_headers(addr, "/echo"), /*endstream=*/false);
+  h2test_frame f = co_await client.next_frame(deadline_after(5s), ping_e::RESPONSE, window_e::SKIP);
+  REQUIRE(f.hdr.type == frame_e::HEADERS);
+  co_await client.send_data(1, "first", /*end_stream=*/false);
+  co_await client.sync();
+  co_await client.send_data(1, "second", /*end_stream=*/true);
+  co_await client.sync();
+  co_await client.send_window_size_increment(1, 100);
+
+  std::string received;
+  do {
+    f = co_await client.receive_data(1);
+    received.append(f.data.begin(), f.data.end());
+  } while (!(f.hdr.flags & flags::END_STREAM));
+  REQUIRE_EQ(received, "firstsecond");
+}
+
+TEST("last data received while response channel is writing") {
+  run_custom_server_test(_section, "last data received while response channel is writing", h2server_options{},
+                         &last_data_while_writing_body);
+}
+
 // клиент сбросил стрим до того, как обработчик вернул канал ответа. Канал не запускается и уничтожается
 static dd::task<void> reset_before_streaming_response_body(handler_server& server, internet_address addr,
                                                            test_io ioctx) {

@@ -62,8 +62,9 @@ struct memory_queue {
     return data_awaiter(this);
   }
 
+  // true, если данных больше не будет и все принятые уже прочитаны
   [[nodiscard]] bool last_chunk_received() const noexcept {
-    return eof;
+    return eof && bytes.empty();
   }
 
   // true, если данные оборваны: стрим завершился без END_STREAM от собеседника (RST_STREAM, разрыв
