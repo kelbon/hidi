@@ -443,10 +443,14 @@ dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb,
           if (con->is_dropped())
             goto end;
         }
-        // все ожидавшие запросы могли завершиться по таймауту
-        if (con->requests.empty())
-          break;
       }
+      // до извлечения из requests: пока стрим там, он считается неотправленным
+      HIDI_WAIT_WRITE(*con);
+      if (con->is_dropped())
+        goto end;
+      // запросы могли отменить, пока писатель ждал
+      if (con->requests.empty())
+        break;
       stream_ptr node = &con->requests.front();
 
       con->requests.pop_front();
@@ -454,14 +458,6 @@ dd::job start_writer_for(h2connection_ptr con, writer_on_network_err_t neterrcb,
 
       // send headers
 
-      HIDI_WAIT_WRITE(*con);
-      if (con->is_dropped())
-        goto end;
-      if constexpr (IS_CLIENT) {
-        // запрос могли отменить, пока писатель ждал
-        if (node->finished())
-          continue;
-      }
       headers.resize(H2FHL);  // reserve for frame header
 
       con->start_headers_block(*node, forcedisablehpack, headers);
