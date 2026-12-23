@@ -84,6 +84,34 @@ CLIENT_TEST("request deadline while body waits for window") {
   co_await next_request_works(client, server, 3, ioctx);
 }
 
+// HEADERS второго запроса ждут, пока запишется тело первого, и в этот момент запрос отменяется. Сервер не
+// видел этот стрим, поэтому RST_STREAM не отправляется
+CLIENT_TEST("request canceled while headers wait for write") {
+  h2client_options opts = client.get_options();
+  opts.tcp.write_buffer_limit = 1;  // каждая следующая запись ждёт завершения предыдущей
+  client.set_options(std::move(opts));
+  auto server = co_await fake_server_session(ioctx, {localhost()}, client);
+  co_await emulate_server_connection(server);
+  co_await server.sync();
+
+  http_request req = make_request(client, http_method_e::PUT);
+  req.body.resize(200'000);
+  auto h = client.send_request(std::move(req), deadline_after(10s)).start_and_detach(true);
+  on_scope_exit {
+    h.destroy();
+  };
+  client.send_request(make_request(client, http_method_e::GET), deadline_after(10s))
+      .start_and_detach(true)
+      .destroy();
+
+  co_await receive_request_headers(server, 1);
+  size_t received = 0;
+  while (received < INITIAL_WINDOW_SIZE_FOR_CONNECTION_OVERALL)
+    received += (co_await server.receive_data(1)).hdr.length;
+  // первым придёт следующий запрос, а не RST_STREAM
+  co_await next_request_works(client, server, 5, ioctx);
+}
+
 // Ответ пришёл не целиком, и дедлайн истекает. Клиент сбрасывает стрим, опоздавшие DATA игнорируются, а
 // соединение продолжает работать
 CLIENT_TEST("request deadline while response body is received") {
