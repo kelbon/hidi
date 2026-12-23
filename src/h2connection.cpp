@@ -356,15 +356,16 @@ void h2connection::initiate_graceful_shutdown(stream_id_t laststreamid) noexcept
   // streams. we will do all what requested, > last stream id will be ignored, <
   // last stream id will be handled
   forbid_new_streams();
-  for (auto b = responses.begin(); b != responses.end();) {
-    auto n = std::next(b);
-    if (b->streamid > laststreamid)
-      finish_request(*b, status_t(reqerr_e::SERVER_CANCELED_REQUEST, /*processed=*/false));
-    b = n;
+  // на случай если один запрос при отмене .destroy другой
+  std::vector<stream_ptr> canceled;
+  for (h2stream& s : responses) {
+    if (s.streamid > laststreamid)
+      canceled.push_back(&s);
   }
-  requests.clear_and_dispose([&](h2stream* r) {
-    finish_request(*r, status_t(reqerr_e::SERVER_CANCELED_REQUEST, /*processed=*/false));
-  });
+  for (h2stream& s : requests)
+    canceled.push_back(&s);
+  for (stream_ptr& s : canceled)
+    finish_request(*s, status_t(reqerr_e::SERVER_CANCELED_REQUEST, /*processed=*/false));
 }
 
 void h2connection::forget(h2stream& node) noexcept {
@@ -448,9 +449,12 @@ bool h2connection::rststream_client(rst_stream rstframe) {
 void h2connection::finish_all_with_reason(reqerr_e::values_e reason) {
   assert(is_dropped());  // must be called only while drop_connection()
 
-  // assume only i have access to it
-  auto reqs = std::move(requests);
-  auto rsps = std::move(responses);
+  // на случай если отмена одного запроса .destroy другой
+  std::vector<stream_ptr> reqs, rsps;
+  for (h2stream& s : requests)
+    reqs.push_back(&s);
+  for (h2stream& s : responses)
+    rsps.push_back(&s);
   // >= because request may not be inserted in 'timers' if deadline == never
   assert(reqs.size() + rsps.size() >= timers.size());
   // nodes in reqs or in rsps, timers do not own them
@@ -459,11 +463,12 @@ void h2connection::finish_all_with_reason(reqerr_e::values_e reason) {
     HTTP2_LOG_TRACE(logctx, "finish {} requests and {} responses, reason code: {}", reqs.size(), rsps.size(),
                     e2str(reason));
   }
-  auto forget_and_resume = [&](h2stream* node) { finish_request(*node, reason); };
   // на клиенте неотправленные запросы получат processed = false, на сервере processed игнорируется
   status_t unsent(reason, /*processed=*/false);
-  reqs.clear_and_dispose([&](h2stream* node) { finish_request(*node, unsent); });
-  rsps.clear_and_dispose(forget_and_resume);
+  for (stream_ptr& s : reqs)
+    finish_request(*s, unsent);
+  for (stream_ptr& s : rsps)
+    finish_request(*s, reason);
 }
 
 [[nodiscard]] h2stream* h2connection::find_response_by_streamid(stream_id_t id) noexcept {
