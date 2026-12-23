@@ -60,21 +60,12 @@ static void validate_enable_push_from_client(setting_t s) {
   }
 }
 
-static void validate_enable_connect_protocol_from_server(setting_t s) {
+static void validate_enable_connect_protocol(setting_t s) {
   assert(s.identifier == SETTINGS_ENABLE_CONNECT_PROTOCOL);
   if (s.value > 1) {
     throw protocol_error(
         errc_e::PROTOCOL_ERROR,
-        std::format("invalid server SETTINGS_ENABLE_CONNECT_PROTOCOL value: {}", uint32_t(s.value)));
-  }
-}
-
-static void validate_enable_connect_protocol_from_client(setting_t s) {
-  assert(s.identifier == SETTINGS_ENABLE_CONNECT_PROTOCOL);
-  if (s.value > 0) {
-    throw protocol_error(
-        errc_e::PROTOCOL_ERROR,
-        std::format("invalid client SETTINGS_ENABLE_CONNECT_PROTOCOL value: {}", uint32_t(s.value)));
+        std::format("invalid SETTINGS_ENABLE_CONNECT_PROTOCOL value: {}", uint32_t(s.value)));
   }
 }
 
@@ -210,7 +201,7 @@ void server_settings_visitor::operator()(setting_t s) {
       settings.max_header_list_size = s.value;
       return;
     case SETTINGS_ENABLE_CONNECT_PROTOCOL:
-      validate_enable_connect_protocol_from_server(s);
+      validate_enable_connect_protocol(s);
       settings.enable_connect_protocol = s.value;
       return;
     case SETTINGS_NO_RFC7540_PRIORITIES:
@@ -247,7 +238,7 @@ void client_settings_visitor::operator()(setting_t s) {
       settings.max_header_list_size = s.value;
       return;
     case SETTINGS_ENABLE_CONNECT_PROTOCOL:
-      validate_enable_connect_protocol_from_client(s);
+      validate_enable_connect_protocol(s);
       settings.enable_connect_protocol = s.value;
       return;
     case SETTINGS_NO_RFC7540_PRIORITIES:

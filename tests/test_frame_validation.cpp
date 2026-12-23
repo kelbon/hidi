@@ -57,6 +57,17 @@ SERVER_TEST("SETTINGS with len not multiple of 6") {
   co_await client.receive_goaway(last_streamid, errc_e::FRAME_SIZE_ERROR, ping_e::RESPONSE);
 }
 
+// https://www.rfc-editor.org/rfc/rfc8441.html#section-3
+SERVER_TEST("client can send SETTINGS_ENABLE_CONNECT_PROTOCOL = 1") {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await client.send_client_magic();
+  std::vector<byte_t> bytes;
+  settings_frame::form(settings_t{.enable_connect_protocol = true}, std::back_inserter(bytes));
+  co_await client.send_raw_frame(std::move(bytes));
+  (void)co_await client.receive_settings();
+  co_await client.receive_settings_ack();
+}
+
 // сервер стримы не начинает, поэтому клиент всегда отправляет last_stream_id == 0
 CLIENT_TEST("client GOAWAY on protocol error has last_streamid 0") {
   auto server = co_await fake_server_session(ioctx, {localhost()}, client);
