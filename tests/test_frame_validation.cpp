@@ -112,5 +112,26 @@ SERVER_TEST("stream ids skipped by client are closed") {
   co_await client.receive_rst_stream(3, errc_e::STREAM_CLOSED);
 }
 
+// сервер сбросил стрим, а клиент ещё не знает об этом и отправляет трейлеры. Соединение продолжает работать
+SERVER_TEST("trailers of already reset stream are ignored") {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+  std::vector<header> hdrs{
+      {":method", "POST"}, {":path", "/"}, {":scheme", "http"}, {":authority", addr.address().to_string()}};
+  co_await client.send_headers(1, hdrs, /*endstream=*/false);
+  // переполнение окна, сервер сбрасывает стрим
+  co_await client.send_window_size_increment(1, MAX_WINDOW_SIZE);
+  std::vector<header> trailers{{"x-trailer", "value"}};
+  co_await client.send_headers(1, trailers, /*endstream=*/true);
+  co_await client.receive_rst_stream(1, errc_e::FLOW_CONTROL_ERROR);
+
+  // трейлеры попали в таблицу HPACK, теперь x-trailer отправляется индексом
+  hdrs.push_back(trailers[0]);
+  co_await client.send_req(3, hdrs);
+  auto rsp = co_await client.receive_rsp();
+  REQUIRE(rsp.streamid == 3);
+  REQUIRE(rsp.find_hdr("x-trailer") == "value");
+}
+
 REGISTER_TEST_LISTENER(moko3::gtest_listener);
 MOKO3_MAIN;
