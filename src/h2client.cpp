@@ -203,7 +203,11 @@ dd::job h2client::start_connecting(h2client* self, deadline_t deadline) {
 
     start_reader_for(self, new_connection);
     // writer itself sets writer handle in connection
-    auto onnetworkerr = [self]() noexcept { self->drop_connection(reqerr_e::NETWORK_ERR); };
+    auto onnetworkerr = [self, con = new_connection.get()]() noexcept {
+      // клиент мог уже подключиться заново
+      if (self->m_connection.get() == con)
+        self->drop_connection(reqerr_e::NETWORK_ERR);
+    };
     start_writer_for_client(new_connection, std::move(onnetworkerr), {});
   } catch (std::exception& e) {
     HTTP2_LOG(self->logctx(), ERROR, "exception while trying to connect: {}", e.what());
@@ -401,7 +405,9 @@ network_error:
   if (reason == reqerr_e::NETWORK_ERR)
     HTTP2_LOG_TRACE(c->logctx, "reader drops connection after network err: {}", ec.message());
 drop_my_connection:
-  self->drop_connection(reason);
+  // клиент мог уже подключиться заново
+  if (self->m_connection == c)
+    self->drop_connection(reason);
 connection_dropped:
   if (!self->m_connectionWaiters.empty() && !self->connecting()) {
     HTTP2_LOG_TRACE(con.logctx, "client initiates reconnect after graceful shutdown or out of streams");
