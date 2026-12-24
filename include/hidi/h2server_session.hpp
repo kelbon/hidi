@@ -46,13 +46,14 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
   ~h2server_session();
 
   [[nodiscard]] bool has_unfinished_requests() const noexcept {
-    return !connection->requests.empty() || !connection->responses.empty();
+    return !connection->responses.empty();
   }
-  [[nodiscard]] size_t requests_left_approx() const noexcept {
-    // для понимания смотри комментарий в requests_left_exactly
-    return connection->requests.size() + std::max(connection->responses.size(), responsegate.active_count());
+  [[nodiscard]] size_t requests_left() const noexcept {
+    // max берётся чтобы учитывать уже запущенные обработчики пользователя
+    // иначе поток headers+rst может забить высокоуровневую логику долгими запросами
+    // (не hidi cve, но других реализаций) https://nvd.nist.gov/vuln/detail/cve-2023-44487
+    return std::max(connection->responses.size(), responsegate.active_count());
   }
-  [[nodiscard]] size_t requests_left_exactly() const noexcept;
 
   // precondition: 'node' request completely assembled by server reader
   void on_request_ready(h2stream& node) noexcept;
@@ -122,6 +123,7 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
       return !n->responses_hook.is_linked();
     }
     std::coroutine_handle<> await_suspend(dd::task<status_t>::handle_type h) noexcept {
+      assert(n->responses_hook.is_linked());
       con->requests.push_back(*n);
       n->task = h;
       if (con->writer.handle)  // if writer waits job now

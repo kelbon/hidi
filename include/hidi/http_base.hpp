@@ -28,14 +28,6 @@ struct reqerr_e {
     SERVER_CANCELED_REQUEST = -6,  // for example rst_stream received
     UNKNOWN_ERR = -7,              // something like bad alloc maybe
   };
-
-  // used for request nodes in server implementation
-  enum server_request_progress_e : int {
-    // стрим без владельца (detach), сохранён в con.responses
-    REQUEST_CREATED = -10,
-    // запрос СОБРАН (assembled), корутина send_response создана и владеет стримом
-    RESPONSE_IN_PROGRESS = -11,
-  };
 };
 
 std::string_view e2str(reqerr_e::values_e e) noexcept;
