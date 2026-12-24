@@ -35,7 +35,7 @@ struct h2server {
 
   // перестаёт принимать запросы, досылает начатые ответы
   // обрывает сессии, если они не успели до таймаута
-  dd::task<void> shutdown(deadline_t deadline = deadline_t::never());
+  dd::task<void> shutdown(deadline_t deadline);
   // обрывает сессии не досылая начатые ответы
   dd::task<void> terminate();
 

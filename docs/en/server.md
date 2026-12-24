@@ -35,7 +35,7 @@ struct h2server {
 
   // stops accepting requests, finishes sending started responses
   // drops sessions if they did not finish before the timeout
-  dd::task<void> shutdown(deadline_t deadline = deadline_t::never());
+  dd::task<void> shutdown(deadline_t deadline);
   // drops sessions without finishing started responses
   dd::task<void> terminate();
 

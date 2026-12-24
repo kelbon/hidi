@@ -91,7 +91,8 @@ struct h2server {
   // shutdown server softly, all responses will be sent after this method calling
   // Стрим может не завершиться никогда (например клиент не читает ответ), поэтому сессии, не завершившиеся к
   // `deadline`, обрываются как при `terminate`
-  dd::task<void> shutdown(deadline_t deadline = deadline_t::never());
+  // Соединение закрывает клиент, когда получит все ответы
+  dd::task<void> shutdown(deadline_t deadline = deadline_after(SERVER_DEFAULT_SHUTDOWN_TIMEOUT));
   // server termination, stops server sessions without waiting for responses
   // but it can't stop response processing, and server are not going to send them
   dd::task<void> terminate();
@@ -100,7 +101,7 @@ struct h2server {
   any_io_context& ioctx();
 
   // starts `shutdown(deadline)`
-  void request_stop(deadline_t deadline = deadline_t::never());
+  void request_stop(deadline_t deadline = deadline_after(SERVER_DEFAULT_SHUTDOWN_TIMEOUT));
 
   // similar to ioctx().run(), for common interface with h2server_mt
   void run();
@@ -172,7 +173,7 @@ struct h2server_mt {
   // prevents new requests and sessions, when requests on active sessions are done `run` call will end
   // сессии, не завершившиеся к `deadline`, обрываются
   // server may be stopped only once!
-  void request_stop(deadline_t deadline = deadline_t::never());
+  void request_stop(deadline_t deadline = deadline_after(SERVER_DEFAULT_SHUTDOWN_TIMEOUT));
 };
 
 }  // namespace hidi

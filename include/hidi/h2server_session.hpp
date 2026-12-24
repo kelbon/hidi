@@ -34,7 +34,6 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
   // changed only once from 'false' to 'true' when shutdown requested
   bool new_requests_forbiden = false;
   bool terminated = false;
-  bool done = false;
   // used to check if goaway required when shutting down. Do not send goaway if session not established yet
   bool established = false;
 
@@ -59,25 +58,18 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
   void on_request_ready(h2stream& node) noexcept;
 
   // forbids new requests, but existing request handling continues
-  // session will be closed when open requests are handled or network error
-  // occurs
+  // session will be closed by client (after it receives all responses) or by `request_terminate`
   void request_shutdown() noexcept;
 
   // forbids new requests, cancels current requests
   // session will be closed in near future
   void request_terminate() noexcept;
 
-  // used when request fully handled and response is sent
-  void on_response_done() noexcept;
-
   // called when client sent RST_STREAM
   // returns false if no such stream
   bool rst_stream_server(rst_stream, bool skip_validation = false);
 
   void rst_stream_after_error(const stream_error&);
-
-  // invoked when session completely done
-  void on_session_done() noexcept;
 
   void receive_headers(h2frame frame);
 
@@ -93,12 +85,9 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
   // until its ready then server will handle request and send response returns
   // reference to newly created node, which is alive until response sent /
   // request canceled there are 3 ways for created node:
-  // * request assembled and then sent or canceled, in this case
-  // `on_response_done` called by 'send_response'
-  // * request not assembled and canceled, `on_response_done` called by
-  // rst_stream_server()
-  // * server terminates session, then `on_response_done` called by
-  // h2server_session::request_terminate
+  // * request assembled and then sent or canceled
+  // * request not assembled and canceled by rst_stream_server()
+  // * server terminates session (h2server_session::request_terminate)
   //
   // Note: may accept trailers headers too
   // второй аргумент - найденный уже существующий поток с этим id (либо nullptr)
