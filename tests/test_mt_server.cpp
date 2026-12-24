@@ -212,6 +212,33 @@ dd::task<void> stop_with_deadline(running_mt_server& srv, clients_t& clients, as
   }
 }
 
+// пока запросы не закончены, ни один поток не завершит остановку, но начать её должны все
+dd::task<void> stop_all_threads(running_mt_server& srv, size_t threads, asio::io_context& rawio) {
+  any_io_context io = make_asio_io_context(rawio);
+  test_io ioctx{*&io};
+  std::vector<header> hdrs{
+      {":method", "GET"}, {":path", "/wait"}, {":scheme", "http"}, {":authority", "test"}};
+  // по соединению на каждый поток
+  std::vector<test_h2connection> clients;
+  for (size_t i = 0; i < threads; ++i) {
+    clients.push_back(co_await fake_client_connection(ioctx, srv.addr));
+    co_await emulate_client_connection(clients.back());
+    co_await clients.back().send_req(1, hdrs);
+  }
+  co_await wait_until([&] { return srv.stats.waiting == threads; }, *&io);
+
+  srv.request_stop();
+  for (test_h2connection& client : clients)
+    co_await client.receive_goaway(/*last_streamid=*/1, errc_e::NO_ERROR, ping_e::RESPONSE);
+
+  srv.stats.release = true;
+  for (test_h2connection& client : clients) {
+    REQUIRE((co_await client.receive_rsp()).streamid == 1);
+    client.close();
+  }
+  co_await wait_until([&] { return srv.run_ended.load(); }, *&io);
+}
+
 }  // namespace
 
 // соединения раздаются серверам по кругу, поэтому при 2 соединениях на поток запросы обрабатываются на всех
@@ -248,6 +275,12 @@ TEST("mt server request_stop waits active requests") {
     std::lock_guard l(srv.stats.mtx);
     REQUIRE_EQ(srv.stats.threads.size(), threads);
   });
+}
+
+TEST("mt server request_stop starts on all threads") {
+  running_mt_server srv(2, nullptr, {});
+  asio::io_context rawio;
+  run_on_clients("mt server request_stop starts on all threads", rawio, stop_all_threads(srv, 2, rawio));
 }
 
 TEST("mt server request_stop with deadline drops stuck requests") {
