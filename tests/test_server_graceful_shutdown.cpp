@@ -101,5 +101,40 @@ SERVER_TEST("shutdown with stuck stream") {
   }
 }
 
+// сервер не закрывает соединение после последнего ответа: если в сокете останутся непрочитанные данные
+// клиента, TCP отправит RST и клиент может потерять ответ
+SERVER_TEST("graceful shutdown waits until client closes connection") {
+  auto client = co_await fake_client_connection(ioctx, addr);
+  co_await emulate_client_connection(client);
+
+  std::vector<header> hdrs{
+      {":method", "POST"},
+      {":path", "/"},
+      {":scheme", "http"},
+      {":authority", addr.address().to_string()},
+  };
+  co_await client.send_req(1, hdrs, http_body(10, byte_t('a')), /*endstream=*/false);
+  co_await client.sync();
+
+  auto h = server.shutdown().start_and_detach(/*stop_at_end=*/true);
+  on_scope_exit {
+    // при провале теста shutdown ещё ждёт, его завершит разрушение сервера
+    if (h.done())
+      h.destroy();
+  };
+  co_await client.receive_goaway(/*last_streamid=*/1, errc_e::NO_ERROR, ping_e::RESPONSE);
+
+  co_await client.send_data(1, "b", /*end_stream=*/true);
+  REQUIRE((co_await client.receive_rsp()).streamid == 1);
+
+  // запросов больше нет, но сервер всё ещё читает и отвечает
+  co_await client.send_req(3, hdrs);
+  co_await client.receive_rst_stream(3, errc_e::REFUSED_STREAM);
+  REQUIRE(!h.done());
+
+  client.close();
+  co_await wait_until([&] { return h.done(); }, ioctx);
+}
+
 REGISTER_TEST_LISTENER(moko3::gtest_listener);
 MOKO3_MAIN;

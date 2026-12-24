@@ -516,7 +516,8 @@ CUSTOM_SERVER_TEST("critical_stream_error finishes session with active streams",
   co_await wait_until([&] { return server.sessions_count() == 0; }, ioctx);
 }
 
-// последний обработчик бросил исключение во время shutdown, сессия завершается сразу, а не по idle_timeout
+// последний обработчик бросил исключение во время shutdown, сессия завершается, когда клиент закроет
+// соединение
 CUSTOM_SERVER_TEST("shutdown ends after handler exception", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
@@ -526,6 +527,7 @@ CUSTOM_SERVER_TEST("shutdown ends after handler exception", handler_server) {
   co_await client.receive_goaway(/*last_streamid=*/1, errc_e::NO_ERROR, ping_e::RESPONSE);
   server.fail = true;
   co_await client.receive_rst_stream(1, errc_e::INTERNAL_ERROR);
+  client.close();
   co_await wait_until([&] { return server.sessions_count() == 0; }, ioctx);
 }
 

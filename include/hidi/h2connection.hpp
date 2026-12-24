@@ -125,8 +125,8 @@ struct h2stream {
   // сервер игнорирует в `status` всё кроме code
   status_t status;
   bool canceled_by_rststream = false;
-  // true if already was in `on_response_done`
-  // used to prevent bistreams handled in `on_response_done` twice (they `ended` twice)
+  // true if already was in `on_request_ready`
+  // used to prevent bistreams handled in `on_request_ready` twice (they `ended` twice)
   bool responded = false;
   bool answered_before_data = false;  // when server::answer_before_data() returned true
   bool end_stream_received = false;   // marks half-closed stream

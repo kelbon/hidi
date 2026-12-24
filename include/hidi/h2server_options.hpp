@@ -15,6 +15,8 @@ namespace hidi {
 constexpr inline duration_t SERVER_DEFAULT_IDLE_TIMEOUT = std::chrono::seconds(25);
 // timeout for sending client preface
 constexpr inline duration_t SERVER_DEFAULT_CONNECTION_TIMEOUT = std::chrono::seconds(5);
+// how long graceful shutdown waits before dropping remaining sessions
+constexpr inline duration_t SERVER_DEFAULT_SHUTDOWN_TIMEOUT = std::chrono::seconds(20);
 
 struct h2server_options {
   uint32_t hpack_dyntab_size = 4096;

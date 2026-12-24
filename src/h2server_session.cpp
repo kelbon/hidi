@@ -89,7 +89,6 @@ static dd::task<status_t> send_response(stream_ptr node, h2server_session& sessi
     node->makebody.reset();
     // при исключении из обработчика стрим ещё в responses
     session.connection->forget(*node);
-    session.on_response_done();
   };
   if (session.responsegate.is_closed() || session.connection->is_dropped() ||
       !node->responses_hook.is_linked()) {
@@ -155,9 +154,6 @@ void h2server_session::on_request_ready(h2stream& n) noexcept {
   // was detached before in `start_request_assemble`
   stream_ptr np(&n, /*add_ref=*/false);
   np->status = reqerr_e::RESPONSE_IN_PROGRESS;
-  on_scope_failure(nodedone) {
-    on_response_done();
-  };
   if (!np->responses_hook.is_linked()) {
     // already canceled
     HTTP2_LOG_TRACE(logctx(), "stream {} response canceled due session shutdown", np->streamid);
@@ -167,7 +163,6 @@ void h2server_session::on_request_ready(h2stream& n) noexcept {
 
   try {
     send_response(std::move(np), *this).start_and_detach();
-    nodedone.no_longer_needed();
   } catch (std::exception& e) {
     send_rst_stream(connection, streamid, errc_e::INTERNAL_ERROR).start_and_detach();
     HTTP2_LOG(logctx(), ERROR, "session cannot handle request {} due exception: {}", streamid, e.what());
@@ -217,24 +212,19 @@ size_t h2server_session::requests_left_exactly() const noexcept {
 }
 
 void h2server_session::request_shutdown() noexcept {
-  if (!new_requests_forbiden) {
-    new_requests_forbiden = true;
-    if (established) {
-      send_goaway(connection, connection->last_initiated_streamid(), errc_e::NO_ERROR, "graceful shutdown")
-          .start_and_detach();
-    }
-  }
-
-  if (!has_unfinished_requests())
-    on_session_done();
+  if (!established)
+    return request_terminate();
+  if (new_requests_forbiden)
+    return;
+  new_requests_forbiden = true;
+  // соединение закроет клиент, когда получит все ответы
+  send_goaway(connection, connection->last_initiated_streamid(), errc_e::NO_ERROR, "graceful shutdown")
+      .start_and_detach();
 }
 
 void h2server_session::request_terminate() noexcept {
-  if (terminated) {
-    if (!has_unfinished_requests())
-      on_session_done();
+  if (terminated)
     return;
-  }
   terminated = true;
   new_requests_forbiden = true;
 
@@ -256,20 +246,6 @@ void h2server_session::request_terminate() noexcept {
   }
 
   assert(connection->requests.empty() && connection->responses.empty() && connection->timers.empty());
-  if (!has_unfinished_requests())
-    on_session_done();
-}
-
-void h2server_session::on_response_done() noexcept {
-  if (new_requests_forbiden && !has_unfinished_requests())
-    on_session_done();
-}
-
-void h2server_session::on_session_done() noexcept {
-  assert(new_requests_forbiden && !has_unfinished_requests());
-  if (done)
-    return;
-  done = true;
   connection->shutdown(reqerr_e::CANCELED);
 }
 
@@ -370,12 +346,8 @@ void h2server_session::finish_server_request(h2stream& n, bool send_rst) noexcep
     HTTP2_LOG_TRACE(logctx(), "stream {} canceled before its asembled", n.streamid);
     // single owner, which was 'detach' in `start_request_assemble`
     intrusive_ptr_release(&n);
-    on_response_done();
   } else {
-    bool orphan = !n.task;
     connection->finish_request(n, reqerr_e::CANCELED, send_rst);
-    if (orphan)
-      on_response_done();
   }
   // стрим уже завершён, разбуженный обработчик ничего в него не напишет
   if (n.on_data_part_fn)
