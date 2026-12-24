@@ -249,7 +249,7 @@ struct h2server::impl {
                                                 request_terminate_inactive](bool canceled) mutable {
       if (canceled)
         return;
-      if (session.framecount != framecount || session.has_unfinished_requests()) {
+      if (session.framecount != framecount || session.has_assembled_requests()) {
         framecount = session.framecount;
         idle_checks = 0;
         return;

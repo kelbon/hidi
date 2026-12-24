@@ -9,6 +9,8 @@
 #include "hidi/errors.hpp"
 #include "hidi/h2protocol.hpp"
 
+#include <algorithm>
+
 #include <boost/intrusive/list_hook.hpp>
 
 #include <kelcoro/gate.hpp>
@@ -47,6 +49,9 @@ struct h2server_session : bi::list_base_hook<bi::link_mode<bi::safe_link>> {
 
   [[nodiscard]] bool has_unfinished_requests() const noexcept {
     return !connection->responses.empty();
+  }
+  [[nodiscard]] bool has_assembled_requests() const noexcept {
+    return std::ranges::any_of(connection->responses, &h2stream::responded);
   }
   [[nodiscard]] size_t requests_left() const noexcept {
     // max берётся чтобы учитывать уже запущенные обработчики пользователя

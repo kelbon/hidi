@@ -14,6 +14,16 @@ SERVER_TEST("idle timeout") {
   stream_id_t last_streamid = 0;
   SECTION("no activity") {
   }
+  SECTION("unfinished request") {
+    std::vector<header> hdrs{
+        {":method", "POST"},
+        {":path", "/"},
+        {":scheme", "http"},
+        {":authority", addr.address().to_string()},
+    };
+    co_await client.send_req(1, std::move(hdrs), {}, /*endstream=*/false);
+    last_streamid = 1;
+  }
   SECTION("request longer than idle timeout") {
     std::vector<header> hdrs{
         {":method", "GET"},
