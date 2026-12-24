@@ -122,6 +122,8 @@ struct h2client {
   // процессе создания, либо оно создано, но не более одного
   [[nodiscard("this handle must be resumed")]] static dd::job start_connecting(h2client*, deadline_t);
 
+  void on_request_done() noexcept;
+
   bool stop_requested() const noexcept {
     return m_stopped;
   }

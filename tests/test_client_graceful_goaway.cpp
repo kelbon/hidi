@@ -254,5 +254,52 @@ CLIENT_TEST("concurrent graceful_stop waits for the running one") {
   REQUIRE(first_done_before);
 }
 
-REGISTER_TEST_LISTENER(moko3::gtest_listener);
+// новых стримов на соединении не будет, а последний запрос завершился без кадра от сервера. Клиент должен
+// закрыть соединение сам, не дожидаясь следующего кадра
+CLIENT_TEST("client closes connection after last request is canceled") {
+  auto server = co_await fake_server_session(ioctx, {localhost()}, client);
+  co_await emulate_server_connection(server);
+
+  auto make_request = [&] {
+    http_request req;
+    req.method = http_method_e::GET;
+    req.path = "/";
+    req.scheme = scheme_e::HTTP;
+    req.authority = client.get_remote().to_string();
+    return req;
+  };
+
+  SECTION("GOAWAY, cancel") {
+    auto request = client.send_request(make_request(), deadline_after(20s)).start_and_detach(true);
+    REQUIRE((co_await server.receive_req()).streamid == 1);
+    co_await server.send_goaway(/*last_streamid=*/1, errc_e::NO_ERROR);
+    co_await server.sync();
+    request.destroy();
+    co_await server.wait_connection_dropped();
+  }
+  SECTION("GOAWAY, timeout") {
+    auto request = client.send_request(make_request(), deadline_after(300ms)).start_and_detach(true);
+    on_scope_exit {
+      request.destroy();
+    };
+    REQUIRE((co_await server.receive_req()).streamid == 1);
+    co_await server.send_goaway(/*last_streamid=*/1, errc_e::NO_ERROR);
+    co_await server.wait_connection_dropped();
+  }
+  SECTION("graceful_stop") {
+    auto request = client.send_request(make_request(), deadline_after(20s)).start_and_detach(true);
+    REQUIRE((co_await server.receive_req()).streamid == 1);
+    auto stop = client.graceful_stop().start_and_detach(true);
+    // начат во время остановки, ждёт закрытия соединения
+    auto waiting = client.send_request(make_request(), deadline_after(20s)).start_and_detach(true);
+    on_scope_exit {
+      waiting.destroy();
+      stop.destroy();
+    };
+    request.destroy();
+    co_await server.wait_connection_dropped();
+    co_await wait_until([&] { return stop.done(); }, ioctx);
+  }
+}
+
 MOKO3_MAIN;

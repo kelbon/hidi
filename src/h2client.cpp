@@ -490,7 +490,7 @@ dd::task<status_t> h2client::send_request(on_header_fn_ptr on_header, on_data_pa
     co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
-    --m_requestsInProgress;
+    on_request_done();
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
@@ -529,7 +529,7 @@ dd::task<status_t> h2client::send_request(client_request_context& ctx, on_header
     co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
-    --m_requestsInProgress;
+    on_request_done();
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
@@ -570,7 +570,7 @@ dd::task<status_t> h2client::send_streaming_request(on_header_fn_ptr on_header,
     co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
-    --m_requestsInProgress;
+    on_request_done();
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
@@ -646,7 +646,7 @@ dd::task<status_t> h2client::send_connect_request(
     co_return status_t(reqerr_e::TIMEOUT, /*processed=*/false);
   ++m_requestsInProgress;
   on_scope_exit {
-    --m_requestsInProgress;
+    on_request_done();
   };
   h2connection_ptr con = co_await borrow_connection(deadline);
   if (deadline.is_reached())
@@ -771,6 +771,13 @@ dd::task<void> h2client::graceful_stop() {
   assert(!m_connection);
   assert(m_connectionWaiters.empty());
   assert(m_requestsInProgress == 0);
+}
+
+void h2client::on_request_done() noexcept {
+  --m_requestsInProgress;
+  // читатель сам закрыл бы соединение, но при отмене или таймауте он ждёт кадр, которого не будет
+  if (m_connection && m_connection->is_done_completely())
+    drop_connection(reqerr_e::DONE);
 }
 
 bool h2client::connected() const {
