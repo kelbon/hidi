@@ -29,10 +29,6 @@ std::string_view e2str(reqerr_e::values_e e) noexcept {
       return "server_canceled_request";
     case UNKNOWN_ERR:
       return "unknown_err";
-    case reqerr_e::REQUEST_CREATED:
-      return "REQUEST_CREATED";
-    case reqerr_e::RESPONSE_IN_PROGRESS:
-      return "RESPONSE_IN_PROGRESS";
   }
   return "UNKNOWN_BAD_STATUS";
 }

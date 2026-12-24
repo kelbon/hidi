@@ -90,7 +90,6 @@ struct h2frame {
   }
 };
 
-// request starts in connection.requests, then goes into connection.responses
 // Note: this type used in client when sending request
 // and reused in server, in this case its response for sending in writer (.req
 // field stores response)
@@ -99,8 +98,7 @@ struct h2stream {
   using responses_hook_type = bi::unordered_set_member_hook<link_option_t>;
   using timers_hooks_type = bi::bs_set_member_hook<link_option_t>;
 
-  // used when request started in connection.requests and when its free in
-  // connection.free_nodes
+  // used in connection.requests and when its free in connection.free_nodes
   requests_hook_type requests_hook;
   responses_hook_type responses_hook;
   timers_hooks_type timers_hook;
@@ -125,8 +123,8 @@ struct h2stream {
   // сервер игнорирует в `status` всё кроме code
   status_t status;
   bool canceled_by_rststream = false;
-  // true if already was in `on_request_ready`
-  // used to prevent bistreams handled in `on_request_ready` twice (they `ended` twice)
+  // используется только сервером
+  // true если запрос уже передан обработчику
   bool responded = false;
   bool answered_before_data = false;  // when server::answer_before_data() returned true
   bool end_stream_received = false;   // marks half-closed stream
@@ -293,6 +291,11 @@ struct h2connection {
   dd::road continuation_gateway;
   // setted only when writer is suspended and nullptr when works
   dd::job writer = {};
+
+  // requests - очередь писателя, responses - поиск стрима по id. В каких контейнерах лежит активный стрим:
+  // * клиент: ровно в одном. В requests, пока его не взял писатель, затем в responses
+  // * сервер: всегда в responses, от получения HEADERS до завершения. Пока готовый ответ ждёт писателя, он
+  //   ещё и в requests
   requests_t requests;
 
   static constexpr inline size_t initial_buckets_count = 2;
@@ -360,10 +363,8 @@ struct h2connection {
     dropped = true;
   }
 
-  // used when client send request and waits for response
-  // OR
-  // when server assembles request (in this case 'responses' used as hash table)
-  // or server writes response and inserts into responses to catch WINDOW_UPDATE / RST_STREAM
+  // на клиенте: писатель взял запрос чтобы писать
+  // на сервере: начало сборки запроса
   void insert_response_node(h2stream& node) {
     responses.insert(node);
     if (responses.size() == buckets.size()) [[unlikely]] {

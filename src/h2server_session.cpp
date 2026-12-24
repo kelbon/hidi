@@ -21,22 +21,21 @@
 
 1. server_reader читает HEADERS фрейм от клиента
 2. server_reader вызывает `start_request_assemble`, который создаёт стрим ноду и:
-    * добавляет её в connection.responses (в сервере responses используются также для сборки запроса)
-    * выставляет статус reqerr_e::REQUEST_CREATED чтобы обозначить, что запрос ещё не собран
+    * добавляет её в connection.responses, где она останется до завершения стрима
     ** после выхода из `start_request_assemble` стрим остаётся без владельца
 3. server_reader продолжает получать фреймы от клиента, собирая их в один внутри responses
 и вызывает `on_request_ready`, когда приходит фрейм с флагом END_STREAM (это может быть самый первый фрейм
 HEADERS)
 4. on_request_ready
     * стартует корутину send_response перехватывает владение стримом
-    * выставляет статус RESPONSE_IN_PROGRESS
+    * выставляет responded
     * вызывает пользовательский калбек для получения Response
   Важно: если стрим отменён на этом этапе, то send_response будет продолжать ждать Response от пользователя и
 только потом удалится вместе с стримом .task в стриме ещё nullptr, чтобы не разбудить send_response во время
 ожидания Response
 5. После получения Response корутина send_response выставляет стрим.status и стрим.request, засыпает на
-`response_written`, предварительно выставляя в стрим.task свой хендл и перенося стрим из connection.responses
-в connection.requests (очередь на отправку для писателя)
+`response_written`, предварительно выставляя в стрим.task свой хендл и добавляя стрим в connection.requests
+(очередь на отправку для писателя)
 6. Писатель забирает из очереди стрим с готовым для отправки Response и пишет его, после завершения вызывает
 connection.finish_request
 
@@ -45,9 +44,8 @@ connection.finish_request
 владельца, он уничтожается на месте) Удаление из контейнеров requests/responses (forget) предотвращает любое
 получение фреймов для этого стрима в server_reader
 
-  Важно: стрим всегда должен быть хотя бы в одном из контейнеров responses/requests, чтобы пришедшие фреймы
-RST_STREAM и прочие могли на него повлиять
-
+  Важно: до завершения стрим всегда лежит в connection.responses, чтобы пришедшие фреймы RST_STREAM и прочие
+могли на него повлиять
 
 */
 namespace hidi {
@@ -81,7 +79,7 @@ h2server_session::~h2server_session() {
 
 static dd::task<status_t> send_response(stream_ptr node, h2server_session& session) {
   assert(node);
-  assert(node->status == reqerr_e::RESPONSE_IN_PROGRESS);
+  assert(node->responded && node->responses_hook.is_linked());
   HTTP2_LOG_TRACE(session.logctx(), "sending response for stream {}", node->streamid);
   on_scope_exit {
     HTTP2_LOG_TRACE(session.logctx(), "sent response for stream {}", node->streamid);
@@ -90,11 +88,6 @@ static dd::task<status_t> send_response(stream_ptr node, h2server_session& sessi
     // при исключении из обработчика стрим ещё в responses
     session.connection->forget(*node);
   };
-  if (session.responsegate.is_closed() || session.connection->is_dropped() ||
-      !node->responses_hook.is_linked()) {
-    // already canceled
-    co_return 0;
-  }
   auto guard = session.responsegate.hold();
 
   // Note: здесь неявное предположение о том, что пользовательский калбек
@@ -153,12 +146,6 @@ void h2server_session::on_request_ready(h2stream& n) noexcept {
     n.responded = true;
   // was detached before in `start_request_assemble`
   stream_ptr np(&n, /*add_ref=*/false);
-  np->status = reqerr_e::RESPONSE_IN_PROGRESS;
-  if (!np->responses_hook.is_linked()) {
-    // already canceled
-    HTTP2_LOG_TRACE(logctx(), "stream {} response canceled due session shutdown", np->streamid);
-    return;
-  }
   stream_id_t streamid = np->streamid;
 
   try {
@@ -173,15 +160,8 @@ bool h2server_session::rst_stream_server(rst_stream rstframe, bool skip_validati
   if (!skip_validation)
     connection->validate_rst_frame(rstframe);
   h2stream* n = connection->find_response_by_streamid(rstframe.header.streamid);
-  if (!n) {
-    auto it =
-        std::find_if(connection->requests.begin(), connection->requests.end(),
-                     [streamid = rstframe.header.streamid](h2stream& rn) { return rn.streamid == streamid; });
-    if (it != connection->requests.end())
-      n = &*it;
-    else
-      return false;
-  }
+  if (!n)
+    return false;
   n->canceled_by_rststream = true;
   // https://www.rfc-editor.org/rfc/rfc9113.html#section-5.4.2-5 на RST_STREAM нельзя отвечать RST_STREAM
   // После своей ошибки стрима RST_STREAM с её кодом отправляет rst_stream_after_error
@@ -196,19 +176,6 @@ void h2server_session::rst_stream_after_error(const stream_error& e) {
   // reuse rst stream like if someone sent it
   rst_stream_server(rst, /*skip_validation=*/true);
   send_rst_stream(connection, e.streamid, e.errc).start_and_detach();
-}
-
-size_t h2server_session::requests_left_exactly() const noexcept {
-  size_t count = 0;
-  // some streams may be in .requests AND in .responses
-  for (h2stream& n : connection->requests) {
-    if (connection->find_response_by_streamid(n.streamid) == nullptr)
-      ++count;
-  }
-  // max берётся чтобы учитывать уже запущенные обработчики пользователя
-  // иначе поток headers+rst может забить высокоуровневую логику долгими запросами
-  // (не hidi cve, но других реализаций) https://nvd.nist.gov/vuln/detail/cve-2023-44487
-  return count + std::max(connection->responses.size(), responsegate.active_count());
 }
 
 void h2server_session::request_shutdown() noexcept {
@@ -237,7 +204,6 @@ void h2server_session::request_terminate() noexcept {
   // forget requests (including not finished)
   // на случай если обработчик одного стрима при отмене завершит другой
   std::vector<stream_ptr> streams;
-  // все стримы из requests есть и в responses
   for (h2stream& s : connection->responses)
     streams.push_back(&s);
   for (stream_ptr& s : streams) {
@@ -295,20 +261,16 @@ void h2server_session::start_request_assemble(const h2frame& frame, h2stream* ex
   // Note: before making a decision about a stream, to keep in mind the client's desire to create such stream
   connection->laststartedstreamid = frame.header.streamid;
 
-  if (requests_left_approx() >= connection->local_settings.max_concurrent_streams) {
-    size_t exactreq = requests_left_exactly();
-    if (exactreq >= connection->local_settings.max_concurrent_streams) {
-      // не ignore_frame: id уже учтён в laststartedstreamid и стрим выглядел бы закрытым (STREAM_CLOSED
-      // вместо REFUSED_STREAM)
-      hpack::ignore_headers_block(connection->decoder, frame.data);
-      throw stream_error(errc_e::REFUSED_STREAM, frame.header.streamid,
-                         std::format("refused due max concurrent streams exceeded, max count: {}, actual: {}",
-                                     connection->local_settings.max_concurrent_streams, exactreq));
-    }
+  if (requests_left() >= connection->local_settings.max_concurrent_streams) {
+    // не ignore_frame: id уже учтён в laststartedstreamid и стрим выглядел бы закрытым (STREAM_CLOSED
+    // вместо REFUSED_STREAM)
+    hpack::ignore_headers_block(connection->decoder, frame.data);
+    throw stream_error(errc_e::REFUSED_STREAM, frame.header.streamid,
+                       std::format("refused due max concurrent streams exceeded, max count: {}, actual: {}",
+                                   connection->local_settings.max_concurrent_streams, requests_left()));
   }
 
   stream_ptr n = new_empty_stream_node(frame.header.streamid);
-  n->status = reqerr_e::REQUEST_CREATED;
   connection->insert_response_node(*n);
   // Note: после этого detach() стрим остаётся без владельца
   // это учитывается в `on_request_ready` и `finish_server_request`
@@ -339,7 +301,7 @@ void h2server_session::client_requests_graceful_shutdown(goaway_frame f) {
 
 void h2server_session::finish_server_request(h2stream& n, bool send_rst) noexcept {
   stream_ptr hold = &n;
-  if (n.status == reqerr_e::REQUEST_CREATED) {
+  if (!n.responded) {
     // request did not assembled yet
     assert(n.task == nullptr);
     connection->forget(n);

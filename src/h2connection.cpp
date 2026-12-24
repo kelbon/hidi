@@ -6,7 +6,6 @@
 #include "hidi/h2send_frames.hpp"
 #include "hidi/logger.hpp"
 
-#include <unordered_set>
 #include <zal/zal.hpp>
 
 #ifdef HTTP2_ENABLE_TRACE
@@ -693,8 +692,6 @@ void h2connection::adjust_window_for_all_streams(cfint_t old_window_size, cfint_
   //  flow-control windows that it maintains by the difference between the new value and the old value.
   if (old_window_size == new_window_size)
     return;
-  // make sure every stream handled once
-  std::unordered_set<h2stream*> handled;
   cfint_t increment = new_window_size - old_window_size;
   if (std::abs(increment) > std::numeric_limits<int32_t>::max()) {
     throw protocol_error(
@@ -704,8 +701,6 @@ void h2connection::adjust_window_for_all_streams(cfint_t old_window_size, cfint_
   }
 
   auto adjust_stream = [&](h2stream& x) {
-    if (handled.contains(&x))
-      return;
     try {
       increment_window_size(x.lr_streamlevel_windowsize, increment, x.streamid);
     } catch (const stream_error& e) {
@@ -714,13 +709,15 @@ void h2connection::adjust_window_for_all_streams(cfint_t old_window_size, cfint_
       // to exceed the maximum size as a connection error (Section 5.4.1) of type FLOW_CONTROL_ERROR"
       throw protocol_error(errc_e::FLOW_CONTROL_ERROR, e.what());
     }
-    handled.insert(&x);
   };
 
-  for (h2stream& x : requests)
-    adjust_stream(x);
   for (h2stream& x : responses)
     adjust_stream(x);
+  // на сервере стримы из requests лежат и в responses, их окно уже изменено
+  for (h2stream& x : requests) {
+    if (!x.responses_hook.is_linked())
+      adjust_stream(x);
+  }
 }
 
 dd::task<void> h2connection::receive_headers_with_continuation(h2frame frame, io_error_code& ec,
