@@ -501,16 +501,16 @@ void h2server_mt::request_stop(deadline_t deadline) {
     on_scope_failure(term) {
       std::terminate();
     };
-    // stop listen thread (0) first to avoid creating new sessions
     auto stop1 = [](local_server_ctx& c, deadline_t deadline) -> dd::task<void> {
       (void)co_await dd::jump_on(c.server->ioctx());
       co_await c.server->shutdown(deadline);
       c.server->ioctx().end_task();  // allow stop .run
     };
     std::vector<dd::task<void>> tasks;
+    // stop listen thread (0) first to avoid creating new sessions
+    tasks.push_back(self->listen_server().server->shutdown(deadline));
     for (size_t i = 1; i < self->servers.size(); ++i)
       tasks.push_back(stop1(self->servers[i], deadline));
-    co_await self->listen_server().server->shutdown(deadline);
     (void)co_await dd::when_all(std::move(tasks));
     (void)co_await dd::jump_on(self->listen_server().server->ioctx());
     self->stopping = false;
