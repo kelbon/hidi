@@ -452,46 +452,21 @@ inline dd::job run_test(std::string_view testname, dd::task<void> test, bool& en
   }
 }
 
-template <auto* Foo>
-void server_test_impl(std::string_view name, moko3::section_info* section, server_ssl_context_ptr ssl) {
-  tcp_connection_options tcp;
-  echo_server server(ssl, h2server_options{.tcp = tcp});
+template <typename Server, auto* Foo>
+void server_test_impl(std::string_view name, moko3::section_info* section, server_ssl_context_ptr ssl,
+                      h2server_options opts) {
+  Server server(ssl, opts);
   internet_address addr(asio::ip::address_v4::loopback(), /*port_num=*/0);
   addr = server.listen({.addr = addr, .reuse_address = true});
   bool test_ended = false;
   std::exception_ptr ex;
-  test_io io{*&server.ioctx(), tcp, ssl ? make_ssl_context_for_client({}) : nullptr, ssl};
+  test_io io{*&server.ioctx(), opts.tcp, ssl ? make_ssl_context_for_client({}) : nullptr, ssl};
   (void)run_test(name, Foo(server, addr, io, section, /*is_tls_server=*/!!ssl), test_ended, ex);
   deadline_t deadline = deadline_after(moko3::get_testbox().test_timeout(name));
   fuzzing::fuzzer fuz(moko3::get_testbox().randg());
   fuz.run_until(deadline, test_ended, server.ioctx());
   if (ex)
     std::rethrow_exception(std::move(ex));
-}
-
-// как SERVER_TEST, но со своим сервером (НЕ эхо сервером)
-template <typename Server>
-void run_custom_server_test(moko3::section_info* _section, std::string_view name, h2server_options opts,
-                            dd::task<void> (*body)(Server&, internet_address, test_io)) {
-  auto run = [&](server_ssl_context_ptr ssl) {
-    Server server(ssl, opts);
-    test_io io{*&server.ioctx(), opts.tcp, ssl ? make_ssl_context_for_client({}) : nullptr, ssl};
-    internet_address addr(asio::ip::address_v4::loopback(), 0);
-    addr = server.listen({.addr = addr, .reuse_address = true});
-    bool ended = false;
-    std::exception_ptr ex;
-    (void)run_test(name, body(server, addr, io), ended, ex);
-    fuzzing::fuzzer fuz(moko3::get_testbox().randg());
-    fuz.run_until(deadline_after(moko3::get_testbox().test_timeout(name)), ended, server.ioctx());
-    if (ex)
-      std::rethrow_exception(std::move(ex));
-  };
-  SECTION("NO TLS") {
-    run(nullptr);
-  }
-  SECTION("TLS") {
-    run(test_server_ssl_ctx());
-  }
 }
 
 // клиент и фейковый сервер работают на одном io_context. Тест получает io контекст сервера: на нём
@@ -534,21 +509,25 @@ void transport_test_impl(std::string_view name, moko3::section_info* section) {
 // after this macro expected function scope, which will use `server`, `addr`, `ioctx`
 // and return dd::task<void>
 // тест прогоняется без TLS и с TLS (код может использовать is_tls_server)
-#define SERVER_TEST(NAME)                                                                         \
-  ::dd::task<void> UNIQUE_TEST_NAME(::hidi::echo_server& server, ::hidi::internet_address addr,   \
-                                    ::hidi::test_io ioctx, ::moko3::section_info* _section,       \
-                                    bool is_tls_server);                                          \
-  TEST(NAME) {                                                                                    \
-    SECTION("NO TLS", 0) {                                                                        \
-      ::hidi::server_test_impl<&UNIQUE_TEST_NAME>(NAME, _section, nullptr);                       \
-    }                                                                                             \
-    SECTION("TLS", 1) {                                                                           \
-      ::hidi::server_test_impl<&UNIQUE_TEST_NAME>(NAME, _section, ::hidi::test_server_ssl_ctx()); \
-    }                                                                                             \
-  }                                                                                               \
-  ::dd::task<void> UNIQUE_TEST_NAME(::hidi::echo_server& server, ::hidi::internet_address addr,   \
-                                    ::hidi::test_io ioctx, ::moko3::section_info* _section,       \
-                                    bool is_tls_server)
+// SERVER - тип сервера, `...` - его опции: поля h2server_options или готовый объект
+#define CUSTOM_SERVER_TEST(NAME, SERVER, ...)                                                             \
+  ::dd::task<void> UNIQUE_TEST_NAME(SERVER& server, ::hidi::internet_address addr, ::hidi::test_io ioctx, \
+                                    ::moko3::section_info* _section, bool is_tls_server);                 \
+  TEST(NAME) {                                                                                            \
+    SECTION("NO TLS", 0) {                                                                                \
+      ::hidi::server_test_impl<SERVER, &UNIQUE_TEST_NAME>(NAME, _section, nullptr,                        \
+                                                          ::hidi::h2server_options{__VA_ARGS__});         \
+    }                                                                                                     \
+    SECTION("TLS", 1) {                                                                                   \
+      ::hidi::server_test_impl<SERVER, &UNIQUE_TEST_NAME>(NAME, _section, ::hidi::test_server_ssl_ctx(),  \
+                                                          ::hidi::h2server_options{__VA_ARGS__});         \
+    }                                                                                                     \
+  }                                                                                                       \
+  ::dd::task<void> UNIQUE_TEST_NAME(SERVER& server, ::hidi::internet_address addr, ::hidi::test_io ioctx, \
+                                    ::moko3::section_info* _section, bool is_tls_server)
+
+// `server` - ::hidi::echo_server
+#define SERVER_TEST(NAME) CUSTOM_SERVER_TEST(NAME, ::hidi::echo_server)
 
 // after this macro expected function scope, which will use `client`, `ioctx`
 // and return dd::task<void>

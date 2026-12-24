@@ -13,16 +13,7 @@ struct connect_capable_server : h2server {
   }
 };
 
-static dd::task<void> extended_connect_ordering_body(connect_capable_server&, internet_address addr,
-                                                     test_io ioctx);
-
-TEST("extended_connect_protocol_header_ordering") {
-  run_custom_server_test(_section, "extended_connect_protocol_header_ordering", h2server_options{},
-                         &extended_connect_ordering_body);
-}
-
-dd::task<void> extended_connect_ordering_body(connect_capable_server&, internet_address addr,
-                                              test_io ioctx) {
+CUSTOM_SERVER_TEST("extended_connect_protocol_header_ordering", connect_capable_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
 
@@ -212,8 +203,9 @@ static dd::task<test_h2connection> start_streaming_request(internet_address addr
   co_return client;
 }
 
-static dd::task<void> unread_body_limited_body(slow_reader_server& server, internet_address addr,
-                                               test_io ioctx) {
+// непрочитанное потоковое тело не может превысить окно стрима: окно возвращается только по мере чтения
+CUSTOM_SERVER_TEST("unread streaming body is limited by stream window", slow_reader_server,
+                   slow_reader_options()) {
   auto client = co_await start_streaming_request(addr, ioctx);
   // обработчик не читает, поэтому окно не возвращено и лишний байт нарушает его
   co_await client.send_data(1, "b", /*end_stream=*/true);
@@ -223,8 +215,8 @@ static dd::task<void> unread_body_limited_body(slow_reader_server& server, inter
   server.start_reading = true;
 }
 
-static dd::task<void> read_returns_window_body(slow_reader_server& server, internet_address addr,
-                                               test_io ioctx) {
+CUSTOM_SERVER_TEST("reading streaming body returns stream window", slow_reader_server,
+                   slow_reader_options()) {
   auto client = co_await start_streaming_request(addr, ioctx);
   server.start_reading = true;
   for (;;) {
@@ -238,17 +230,6 @@ static dd::task<void> read_returns_window_body(slow_reader_server& server, inter
   REQUIRE(server.read_bytes == SLOW_READER_WINDOW + 1);
 }
 
-// непрочитанное потоковое тело не может превысить окно стрима: окно возвращается только по мере чтения
-TEST("unread streaming body is limited by stream window") {
-  run_custom_server_test(_section, "unread streaming body is limited by stream window", slow_reader_options(),
-                         &unread_body_limited_body);
-}
-
-TEST("reading streaming body returns stream window") {
-  run_custom_server_test(_section, "reading streaming body returns stream window", slow_reader_options(),
-                         &read_returns_window_body);
-}
-
 static std::vector<header> post_headers(internet_address addr) {
   return {
       {":method", "POST"},
@@ -258,8 +239,9 @@ static std::vector<header> post_headers(internet_address addr) {
   };
 }
 
-static dd::task<void> padding_returns_window_body(slow_reader_server& server, internet_address addr,
-                                                  test_io ioctx) {
+// паддинг занимает окно, но читать в нём нечего
+CUSTOM_SERVER_TEST("padding of streaming body returns stream window", slow_reader_server,
+                   slow_reader_options()) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   server.start_reading = true;
@@ -284,12 +266,6 @@ static dd::task<void> padding_returns_window_body(slow_reader_server& server, in
   auto rsp = co_await client.receive_rsp();
   REQUIRE(rsp.find_hdr(":status") == "200");
   REQUIRE(server.read_bytes == FRAMES / 2 + 1);
-}
-
-// паддинг занимает окно, но читать в нём нечего
-TEST("padding of streaming body returns stream window") {
-  run_custom_server_test(_section, "padding of streaming body returns stream window", slow_reader_options(),
-                         &padding_returns_window_body);
 }
 
 // принимает DATA ответа на `streamid`, пока не наберётся `bytes` байт (или до END_STREAM). Проверяет, что все
@@ -335,8 +311,8 @@ struct ignore_body_server : h2server {
   }
 };
 
-static dd::task<void> ignored_body_upload(ignore_body_server&, internet_address addr,
-                                          test_io ioctx) {
+CUSTOM_SERVER_TEST("streaming handler may ignore request body while response is sent", ignore_body_server,
+                   slow_reader_options()) {
   auto client = co_await fake_client_connection(ioctx, addr);
   // окно стримов клиента 65'535 по умолчанию, ответ в него не помещается
   co_await emulate_client_connection(client);
@@ -363,11 +339,6 @@ static dd::task<void> ignored_body_upload(ignore_body_server&, internet_address 
       co_await receive_response_data(client, 1, ignore_body_server::RESPONSE_SIZE, byte_t('r'), end_stream);
   REQUIRE(end_stream);
   REQUIRE(received == ignore_body_server::RESPONSE_SIZE);
-}
-
-TEST("streaming handler may ignore request body while response is sent") {
-  run_custom_server_test(_section, "streaming handler may ignore request body while response is sent",
-                         slow_reader_options(), &ignored_body_upload);
 }
 
 // Ответ не зависит от тела запроса (например туннель в другой сервис закрылся) и заканчивается раньше, чем
@@ -400,8 +371,8 @@ struct independent_reader_server : h2server {
   }
 };
 
-static dd::task<void> response_ends_before_request(independent_reader_server& server, internet_address addr,
-                                                   test_io ioctx) {
+CUSTOM_SERVER_TEST("response ending before request body aborts body reader", independent_reader_server,
+                   slow_reader_options()) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   co_await client.send_headers(1, post_headers(addr), /*endstream=*/false);
@@ -412,11 +383,6 @@ static dd::task<void> response_ends_before_request(independent_reader_server& se
   REQUIRE(received == 10);
   co_await wait_until([&] { return server.reader_ended; }, ioctx);
   REQUIRE(server.reader_aborted);
-}
-
-TEST("response ending before request body aborts body reader") {
-  run_custom_server_test(_section, "response ending before request body aborts body reader",
-                         slow_reader_options(), &response_ends_before_request);
 }
 
 // Клиент отменяет загрузку (например закрыта вкладка браузера), пока ответ ждёт окна стрима. Сервер больше

@@ -394,7 +394,7 @@ struct handler_server : h2server {
 };
 
 // исключение из обработчика сбрасывает только его стрим: обычное - INTERNAL_ERROR, stream_error - своим кодом
-static dd::task<void> handler_exceptions_body(handler_server&, internet_address addr, test_io ioctx) {
+CUSTOM_SERVER_TEST("handler exception resets its stream", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   co_await client.send_req(1, get_headers(addr, "/runtime_error"));
@@ -407,14 +407,9 @@ static dd::task<void> handler_exceptions_body(handler_server&, internet_address 
   REQUIRE(rsp.find_hdr(":status") == "200");
 }
 
-TEST("handler exception resets its stream") {
-  run_custom_server_test(_section, "handler exception resets its stream", h2server_options{},
-                         &handler_exceptions_body);
-}
-
 // клиент сбросил стрим, пока сервер ждёт его данные. Сервер ничего больше не пишет в этот стрим и продолжает
 // обслуживать соединение
-static dd::task<void> reset_while_waiting_data_body(handler_server&, internet_address addr, test_io ioctx) {
+CUSTOM_SERVER_TEST("client resets stream while server waits for its data", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
 
@@ -432,13 +427,8 @@ static dd::task<void> reset_while_waiting_data_body(handler_server&, internet_ad
   co_await client.sync();
 }
 
-TEST("client resets stream while server waits for its data") {
-  run_custom_server_test(_section, "client resets stream while server waits for its data", h2server_options{},
-                         &reset_while_waiting_data_body);
-}
-
 // последние данные пришли, пока канал ответа ждёт окно на отправку предыдущих. Они тоже должны быть прочитаны
-static dd::task<void> last_data_while_writing_body(handler_server&, internet_address addr, test_io ioctx) {
+CUSTOM_SERVER_TEST("last data received while response channel is writing", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await client.send_client_magic();
   std::vector<byte_t> settings;
@@ -465,14 +455,8 @@ static dd::task<void> last_data_while_writing_body(handler_server&, internet_add
   REQUIRE_EQ(received, "firstsecond");
 }
 
-TEST("last data received while response channel is writing") {
-  run_custom_server_test(_section, "last data received while response channel is writing", h2server_options{},
-                         &last_data_while_writing_body);
-}
-
 // клиент сбросил стрим до того, как обработчик вернул канал ответа. Канал не запускается и уничтожается
-static dd::task<void> reset_before_streaming_response_body(handler_server& server, internet_address addr,
-                                                           test_io ioctx) {
+CUSTOM_SERVER_TEST("client resets stream before streaming response", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   co_await client.send_headers(1, get_headers(addr, "/late_echo"), /*endstream=*/false);
@@ -482,15 +466,10 @@ static dd::task<void> reset_before_streaming_response_body(handler_server& serve
   co_await wait_until([&] { return server.late_echo_alive.use_count() == 1; }, ioctx);
 }
 
-TEST("client resets stream before streaming response") {
-  run_custom_server_test(_section, "client resets stream before streaming response", h2server_options{},
-                         &reset_before_streaming_response_body);
-}
-
 // последний кадр запроса будит обработчик, тот сразу отвечает, и стрим завершается прямо во время обработки
 // этого кадра
-static dd::task<void> stream_finished_by_last_frame_body(handler_server& server, internet_address addr,
-                                                         test_io ioctx) {
+CUSTOM_SERVER_TEST("stream finished while its last frame is handled", handler_server,
+                   .max_concurrent_streams = 1) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   for (stream_id_t id : {1, 5}) {
@@ -511,14 +490,8 @@ static dd::task<void> stream_finished_by_last_frame_body(handler_server& server,
   }
 }
 
-TEST("stream finished while its last frame is handled") {
-  run_custom_server_test(_section, "stream finished while its last frame is handled",
-                         h2server_options{.max_concurrent_streams = 1}, &stream_finished_by_last_frame_body);
-}
-
 // при завершении сессии отмена одного стрима завершает обработчик другого
-static dd::task<void> terminate_linked_streams_body(handler_server& server, internet_address addr,
-                                                    test_io ioctx) {
+CUSTOM_SERVER_TEST("terminate when streams wait for each other", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   // стримы попадают в одну корзину responses, при любом порядке обхода /follower не первый
@@ -530,13 +503,8 @@ static dd::task<void> terminate_linked_streams_body(handler_server& server, inte
   REQUIRE(server.sessions_count() == 0);
 }
 
-TEST("terminate when streams wait for each other") {
-  run_custom_server_test(_section, "terminate when streams wait for each other", h2server_options{},
-                         &terminate_linked_streams_body);
-}
-
 // critical_stream_error завершает сессию вместе с остальными её стримами
-static dd::task<void> critical_error_body(handler_server& server, internet_address addr, test_io ioctx) {
+CUSTOM_SERVER_TEST("critical_stream_error finishes session with active streams", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   // обработчик ждёт тело запроса
@@ -548,14 +516,8 @@ static dd::task<void> critical_error_body(handler_server& server, internet_addre
   co_await wait_until([&] { return server.sessions_count() == 0; }, ioctx);
 }
 
-TEST("critical_stream_error finishes session with active streams") {
-  run_custom_server_test(_section, "critical_stream_error finishes session with active streams",
-                         h2server_options{}, &critical_error_body);
-}
-
 // последний обработчик бросил исключение во время shutdown, сессия завершается сразу, а не по idle_timeout
-static dd::task<void> exception_while_shutdown_body(handler_server& server, internet_address addr,
-                                                    test_io ioctx) {
+CUSTOM_SERVER_TEST("shutdown ends after handler exception", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   co_await client.send_req(1, get_headers(addr, "/wait_fail"));
@@ -567,14 +529,8 @@ static dd::task<void> exception_while_shutdown_body(handler_server& server, inte
   co_await wait_until([&] { return server.sessions_count() == 0; }, ioctx);
 }
 
-TEST("shutdown ends after handler exception") {
-  run_custom_server_test(_section, "shutdown ends after handler exception", h2server_options{},
-                         &exception_while_shutdown_body);
-}
-
 // клиент закрыл соединение, пока обработчик работает: обработчик видит отмену, сессия завершается
-static dd::task<void> connection_closed_while_handling_body(handler_server& server, internet_address addr,
-                                                            test_io ioctx) {
+CUSTOM_SERVER_TEST("connection closed while handler runs", handler_server) {
   auto client = co_await fake_client_connection(ioctx, addr);
   co_await emulate_client_connection(client);
   co_await client.send_req(1, get_headers(addr, "/wait_cancel"));
@@ -583,11 +539,6 @@ static dd::task<void> connection_closed_while_handling_body(handler_server& serv
   client.close();
   co_await wait_until([&] { return server.saw_cancel; }, ioctx);
   co_await wait_until([&] { return server.sessions_count() == 0; }, ioctx);
-}
-
-TEST("connection closed while handler runs") {
-  run_custom_server_test(_section, "connection closed while handler runs", h2server_options{},
-                         &connection_closed_while_handling_body);
 }
 
 REGISTER_TEST_LISTENER(moko3::gtest_listener);
